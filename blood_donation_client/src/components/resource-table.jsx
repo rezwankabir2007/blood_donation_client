@@ -1,0 +1,187 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { api, getApiErrorMessage } from "@/lib/api";
+import { ErrorState, FeatureUnavailable, LoadingState } from "@/components/feature-state";
+
+function extractRows(payload, resourceKey) {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.[resourceKey])) return payload[resourceKey];
+  if (Array.isArray(payload?.data)) return payload.data;
+  throw new Error(`The API returned an unexpected ${resourceKey} format.`);
+}
+
+function formatDate(value) {
+  if (!value) return "Not provided";
+  const date = new Date(value);
+  if (Number.isNaN(date.valueOf())) return "Not provided";
+  return new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(date);
+}
+
+export function UserTable() {
+  const [result, setResult] = useState({ status: "loading" });
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .get("/users", { signal: controller.signal })
+      .then(({ data }) => {
+        setResult({ status: "success", users: extractRows(data, "users") });
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setResult({
+          status: "error",
+          message: error.message?.includes("unexpected")
+            ? error.message
+            : getApiErrorMessage(error, "User management"),
+        });
+      });
+
+    return () => controller.abort();
+  }, []);
+
+  if (result.status === "loading") {
+    return <LoadingState label="Loading users..." />;
+  }
+
+  if (result.status === "error") {
+    return <ErrorState title="User data is unavailable" message={result.message} />;
+  }
+
+  if (result.users.length === 0) {
+    return (
+      <FeatureUnavailable
+        name="User directory"
+        detail="No user records were returned by the service."
+      />
+    );
+  }
+
+  const filteredUsers = result.users.filter((user) =>
+    [user.name, user.email, user.role, user.status]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(query.toLowerCase())),
+  );
+  const pageSize = 8;
+  const pageCount = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
+  const visibleUsers = filteredUsers.slice((page - 1) * pageSize, page * pageSize);
+
+  if (filteredUsers.length === 0) {
+    return (
+      <div className="space-y-4">
+        <SearchField query={query} setQuery={setQuery} setPage={setPage} />
+        <FeatureUnavailable
+          name="No matching users"
+          detail="Try another name, email address, role, or status."
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <SearchField query={query} setQuery={setQuery} setPage={setPage} />
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[620px] border-collapse text-left text-sm">
+          <thead className="bg-muted/70 text-xs uppercase tracking-wide text-muted-foreground">
+            <tr>
+              <th className="px-5 py-3.5 font-semibold">Member</th>
+              <th className="px-5 py-3.5 font-semibold">Role</th>
+              <th className="px-5 py-3.5 font-semibold">Status</th>
+              <th className="px-5 py-3.5 font-semibold">Joined</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {visibleUsers.map((user, index) => (
+              <tr key={user.id || user._id || `${user.email}-${index}`}>
+                <td className="px-5 py-4">
+                  <p className="font-semibold">{user.name || "Name unavailable"}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {user.email || "Email unavailable"}
+                  </p>
+                </td>
+                <td className="px-5 py-4 capitalize text-muted-foreground">
+                  {user.role || "Unassigned"}
+                </td>
+                <td className="px-5 py-4">
+                  <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold capitalize">
+                    {user.status || (user.isBlocked ? "blocked" : "active")}
+                  </span>
+                </td>
+                <td className="px-5 py-4 text-muted-foreground">
+                  {formatDate(user.createdAt)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        </div>
+        <div className="flex flex-col gap-3 border-t border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <p className="text-xs text-muted-foreground">
+            Showing {(page - 1) * pageSize + 1}–
+            {Math.min(page * pageSize, filteredUsers.length)} of{" "}
+            {filteredUsers.length} members
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={page === 1}
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+            >
+              <ChevronLeft aria-hidden="true" /> Previous
+            </Button>
+            <span className="min-w-16 text-center text-xs text-muted-foreground">
+              Page {page} of {pageCount}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={page >= pageCount}
+              onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
+            >
+              Next <ChevronRight aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      </div>
+      <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground">
+        User actions such as blocking and role changes are not enabled until
+        server-side authorization is implemented.
+      </p>
+    </div>
+  );
+}
+
+function SearchField({ query, setQuery, setPage }) {
+  return (
+    <div className="relative max-w-sm">
+      <Search
+        className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+        aria-hidden="true"
+      />
+      <label htmlFor="user-search" className="sr-only">
+        Search users
+      </label>
+      <input
+        id="user-search"
+        type="search"
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setPage(1);
+        }}
+        placeholder="Search name, email, role..."
+        className="h-10 w-full rounded-lg border border-input bg-card pl-10 pr-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
+      />
+    </div>
+  );
+}
