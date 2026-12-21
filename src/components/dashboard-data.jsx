@@ -1,0 +1,143 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { ArrowUpRight, CircleDollarSign, Droplet, UsersRound } from "lucide-react";
+import Link from "next/link";
+import {
+  ErrorState,
+  FeatureNotice,
+  LoadingState,
+} from "@/components/feature-state";
+import { RequestCollection } from "@/components/request-collection";
+import { api, getApiErrorMessage } from "@/lib/api";
+
+const metricDefinitions = [
+  { key: "totalUsers", label: "Community members", icon: UsersRound },
+  { key: "totalDonationRequests", label: "Donation requests", icon: Droplet },
+  { key: "totalFunding", label: "Funding received", icon: CircleDollarSign },
+];
+
+export function DashboardOverview() {
+  const [result, setResult] = useState({ status: "loading" });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .get("/dashboard/stats", { signal: controller.signal })
+      .then(({ data }) => {
+        const stats = data?.stats || data?.data || data;
+        if (!stats || typeof stats !== "object" || Array.isArray(stats)) {
+          throw new Error("The API returned an unexpected dashboard format.");
+        }
+        setResult({ status: "success", stats });
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setResult({
+          status: "error",
+          message: error.message?.includes("unexpected")
+            ? error.message
+            : getApiErrorMessage(error, "Dashboard statistics"),
+        });
+      });
+
+    return () => controller.abort();
+  }, []);
+
+  return (
+    <div className="space-y-7">
+      <FeatureNotice title="Your account is connected">
+        Live activity and role-specific tools appear here once their API
+        endpoints and role permissions are available.
+      </FeatureNotice>
+      {result.status === "loading" && (
+        <LoadingState label="Loading your dashboard..." />
+      )}
+      {result.status === "error" && (
+        <ErrorState title="Dashboard data is unavailable" message={result.message} />
+      )}
+      {result.status === "success" && (
+        <section aria-label="Platform statistics" className="grid gap-4 sm:grid-cols-3">
+          {metricDefinitions.map(({ key, label, icon: Icon }) => {
+            const value = result.stats[key];
+            const isNumber = typeof value === "number" && Number.isFinite(value);
+            return (
+              <article
+                key={key}
+                className="rounded-xl border border-border bg-card p-5"
+              >
+                <span className="grid size-10 place-items-center rounded-lg bg-secondary text-primary">
+                  <Icon className="size-5" aria-hidden="true" />
+                </span>
+                <p className="mt-5 text-2xl font-semibold tracking-tight">
+                  {isNumber ? value.toLocaleString() : "—"}
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">{label}</p>
+              </article>
+            );
+          })}
+        </section>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Link
+          href="/donation-requests"
+          className="group flex items-center justify-between rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/30"
+        >
+          <div>
+            <h2 className="font-semibold">Explore donation requests</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              See requests shared by the community.
+            </p>
+          </div>
+          <ArrowUpRight
+            className="size-5 text-primary transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+            aria-hidden="true"
+          />
+        </Link>
+        <Link
+          href="/profile"
+          className="group flex items-center justify-between rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/30"
+        >
+          <div>
+            <h2 className="font-semibold">Review your profile</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Manage account details when profile tools are available.
+            </p>
+          </div>
+          <ArrowUpRight
+            className="size-5 text-primary transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+            aria-hidden="true"
+          />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+export function DonorDashboardContent() {
+  return (
+    <div className="space-y-7">
+      <FeatureNotice title="Welcome to your donor workspace">
+        Your donation status and personal activity will be shown when donor
+        profile and request APIs are connected.
+      </FeatureNotice>
+      <section>
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold">Your latest requests</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              The latest three requests associated with your account.
+            </p>
+          </div>
+          <Link
+            href="/dashboard/my-requests"
+            className="text-sm font-semibold text-primary hover:underline"
+          >
+            View all requests
+          </Link>
+        </div>
+        <RequestCollection endpoint="/donation-requests/my?limit=3" compact />
+      </section>
+    </div>
+  );
+}
