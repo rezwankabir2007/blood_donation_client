@@ -1,15 +1,18 @@
 "use client";
 
 import type { FormEvent } from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MessageCircle, RotateCcw, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { api, getApiErrorMessage } from "@/lib/api";
+import { api, apiBaseURL, getApiErrorMessage } from "@/lib/api";
 
 interface ChatMessage {
+  id: string;
   role: "assistant" | "user";
   text: string;
   sources?: ChatSource[];
+  isError?: boolean;
+  retryText?: string;
 }
 
 interface ChatSource {
@@ -17,7 +20,18 @@ interface ChatSource {
   url: string;
 }
 
+interface ChatTurn {
+  role: "assistant" | "user";
+  text: string;
+}
+
+interface ServerSentEvent {
+  name: string;
+  data: string;
+}
+
 const initialAssistantMessage: ChatMessage = {
+  id: "welcome",
   role: "assistant",
   text: "Hi! I share general information from a curated FAQ, not live AI. I can't assess personal eligibility or provide medical advice.",
 };
@@ -34,68 +48,275 @@ function isChatSource(value: unknown): value is ChatSource {
   );
 }
 
+function parseServerSentEvent(frame: string): ServerSentEvent {
+  let name = "message";
+  const data: string[] = [];
+  for (const line of frame.split("\n")) {
+    if (line.startsWith("event:")) name = line.slice(6).trim();
+    if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+  }
+  return { name, data: data.join("\n") };
+}
+
+function toHistory(messages: ChatMessage[]): ChatTurn[] {
+  return messages
+    .filter((item) => !item.isError && item.text.trim())
+    .slice(-12)
+    .map(({ role, text }) => ({ role, text }));
+}
+
 export function ChatbotWidget() {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
-  const requestInFlight = useRef(false);
+  const [providerConfigured, setProviderConfigured] = useState(false);
+  const [ageVerified, setAgeVerified] = useState(false);
+  const [liveAIConnected, setLiveAIConnected] = useState(false);
+  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [processingConsent, setProcessingConsent] = useState(false);
+  const [ageError, setAgeError] = useState("");
+  const [statusError, setStatusError] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([
     initialAssistantMessage,
   ]);
+  const [conversationId, setConversationId] = useState("");
+  const requestInFlight = useRef(false);
 
-  async function sendMessage(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    let active = true;
+    api.get<{
+      providerConfigured?: unknown;
+      ageVerified?: unknown;
+    }>("/chatbot/status")
+      .then(({ data }) => {
+        if (
+          !active ||
+          typeof data.providerConfigured !== "boolean" ||
+          typeof data.ageVerified !== "boolean"
+        ) {
+          return;
+        }
+        setProviderConfigured(data.providerConfigured);
+        setAgeVerified(data.ageVerified);
+      })
+      .catch(() => {
+        if (active) {
+          setStatusError("Live AI status could not be checked. The curated FAQ remains available.");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function verifyAdultAccess(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const text = message.trim();
-    if (!text || requestInFlight.current) return;
-    requestInFlight.current = true;
-    setMessage("");
-    setMessages((current) => [...current, { role: "user", text }]);
-    setLoading(true);
+    setAgeError("");
     try {
-      const { data } = await api.post<{
-        reply?: unknown;
-        mode?: unknown;
-        sources?: unknown;
-      }>("/chatbot", { message: text });
-      const reply = data.reply;
-      if (typeof reply !== "string" || !reply.trim() || data.mode !== "curated-faq") {
+      await api.post("/chatbot/age-verification", {
+        dateOfBirth,
+        processingConsent,
+      });
+      setAgeVerified(true);
+      setDateOfBirth("");
+      setProcessingConsent(false);
+    } catch (error) {
+      setAgeError(getApiErrorMessage(error, "Age verification"));
+    }
+  }
+
+  async function sendMessageText(
+    text: string,
+    history: ChatTurn[],
+    appendUserMessage: boolean,
+  ) {
+    if (!text || requestInFlight.current) return;
+    const activeConversationId = conversationId || crypto.randomUUID();
+    if (!conversationId) setConversationId(activeConversationId);
+    requestInFlight.current = true;
+    if (appendUserMessage) {
+      setMessages((current) => [...current, {
+        id: crypto.randomUUID(),
+        role: "user",
+        text,
+      }]);
+    }
+    setLoading(true);
+    const assistantId = crypto.randomUUID();
+    let streamingMessageAdded = false;
+    try {
+      const response = await fetch(`${apiBaseURL}/chatbot`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          message: text,
+          conversationId: activeConversationId,
+          history,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorBody: unknown = await response.json().catch(() => null);
+        const serverMessage =
+          errorBody !== null &&
+          typeof errorBody === "object" &&
+          "message" in errorBody &&
+          typeof errorBody.message === "string"
+            ? errorBody.message
+            : null;
+        throw new Error(serverMessage ?? `The chatbot request failed (${response.status}).`);
+      }
+
+      if (response.headers.get("content-type")?.includes("text/event-stream")) {
+        if (!response.body) {
+          throw new Error("The live AI stream was empty. No answer was generated.");
+        }
+        setMessages((current) => [
+          ...current,
+          { id: assistantId, role: "assistant", text: "" },
+        ]);
+        streamingMessageAdded = true;
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let responseCompleted = false;
+        let responseText = "";
+        const handleFrame = (frame: string) => {
+          if (!frame.trim()) return;
+          const event = parseServerSentEvent(frame);
+          if (event.name === "delta") {
+            const payload: unknown = JSON.parse(event.data);
+            if (
+              payload !== null &&
+              typeof payload === "object" &&
+              "text" in payload &&
+              typeof payload.text === "string"
+            ) {
+              responseText += payload.text;
+              setMessages((current) => current.map((item) =>
+                item.id === assistantId ? { ...item, text: responseText } : item,
+              ));
+            }
+          } else if (event.name === "done") {
+            const payload: unknown = JSON.parse(event.data);
+            if (
+              payload === null ||
+              typeof payload !== "object" ||
+              !("mode" in payload) ||
+              payload.mode !== "openai"
+            ) {
+              throw new Error("The chatbot service returned an unexpected completion.");
+            }
+            responseCompleted = true;
+          } else if (event.name === "error") {
+            const payload: unknown = JSON.parse(event.data);
+            const serverMessage =
+              payload !== null &&
+              typeof payload === "object" &&
+              "message" in payload &&
+              typeof payload.message === "string"
+                ? payload.message
+                : "The live AI service could not complete this request.";
+            throw new Error(serverMessage);
+          }
+        };
+
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            buffer += decoder.decode(value, { stream: !done }).replace(/\r\n/g, "\n");
+            let boundary = buffer.indexOf("\n\n");
+            while (boundary !== -1) {
+              handleFrame(buffer.slice(0, boundary));
+              buffer = buffer.slice(boundary + 2);
+              boundary = buffer.indexOf("\n\n");
+            }
+            if (done) break;
+          }
+          if (buffer.trim()) handleFrame(buffer);
+        } finally {
+          reader.releaseLock();
+        }
+        if (!responseCompleted || !responseText.trim()) {
+          throw new Error("The live AI stream ended without a complete answer.");
+        }
+        setLiveAIConnected(true);
+        return;
+      }
+
+      const data: unknown = await response.json();
+      const reply =
+        data !== null &&
+        typeof data === "object" &&
+        "reply" in data
+          ? data.reply
+          : null;
+      if (
+        data === null ||
+        typeof data !== "object" ||
+        typeof reply !== "string" ||
+        !reply.trim() ||
+        !("mode" in data) ||
+        data.mode !== "curated-faq"
+      ) {
         throw new Error("The chatbot service returned an unexpected response.");
       }
-      const sources = Array.isArray(data.sources)
+      const sources = "sources" in data && Array.isArray(data.sources)
         ? data.sources.filter(isChatSource)
         : [];
       setMessages((current) => [
         ...current,
-        { role: "assistant", text: reply, sources },
+        { id: assistantId, role: "assistant", text: reply, sources },
       ]);
     } catch (error) {
-      const responseMessage =
-        error instanceof Error && error.message.includes("unexpected")
+      const errorText = error instanceof TypeError
+        ? "The chatbot service could not be reached. Check the API connection and try again."
+        : error instanceof Error
           ? error.message
-          : getApiErrorMessage(error, "Chatbot");
-      setMessages((current) => [
-        ...current,
-        {
+          : "The chatbot request failed. Please try again.";
+      setMessages((current) => {
+        const failedMessage: ChatMessage = {
+          id: assistantId,
           role: "assistant",
-          text: responseMessage,
-        },
-      ]);
+          text: errorText,
+          isError: true,
+          retryText: text,
+        };
+        return streamingMessageAdded
+          ? current.map((item) => item.id === assistantId ? failedMessage : item)
+          : [...current, failedMessage];
+      });
     } finally {
       requestInFlight.current = false;
       setLoading(false);
     }
   }
 
+  async function sendMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const text = message.trim();
+    if (!text || requestInFlight.current) return;
+    const history = toHistory(messages);
+    setMessage("");
+    await sendMessageText(text, history, true);
+  }
+
+  async function retryMessage(index: number, text: string) {
+    const history = toHistory(messages.slice(0, Math.max(0, index - 1)));
+    await sendMessageText(text, history, false);
+  }
+
   return (
     <div className="fixed bottom-4 right-4 z-50 sm:bottom-6 sm:right-6">
       {open && (
-        <section id="lifeline-guide" className="mb-3 flex h-[min(520px,calc(100vh-7rem))] w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl" aria-label="Lifeline Guide">
+        <section id="lifeline-guide" className="mb-3 flex h-[min(560px,calc(100vh-7rem))] w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl" aria-label="Lifeline Guide">
           <header className="flex items-center justify-between border-b border-border px-4 py-3">
             <div>
               <p className="font-semibold">Lifeline Guide</p>
               <p className="text-xs text-muted-foreground">Donation information assistant</p>
-              <p className="mt-1 text-[0.68rem] font-medium text-primary">
-                Curated FAQ · not live AI
+              <p className="mt-1 text-[0.68rem] font-medium text-primary" aria-live="polite">
+                {liveAIConnected ? "Live AI · may make mistakes" : "Curated FAQ · not live AI"}
               </p>
             </div>
             <div className="flex items-center gap-1">
@@ -109,6 +330,8 @@ export function ChatbotWidget() {
                 onClick={() => {
                   setMessage("");
                   setMessages([initialAssistantMessage]);
+                  setConversationId(crypto.randomUUID());
+                  setLiveAIConnected(false);
                 }}
               >
                 <RotateCcw className="size-4" />
@@ -118,16 +341,52 @@ export function ChatbotWidget() {
               </Button>
             </div>
           </header>
+          {providerConfigured && !ageVerified && (
+            <form onSubmit={verifyAdultAccess} className="space-y-2 border-b border-border bg-muted/50 px-4 py-3">
+              <label htmlFor="chatbot-date-of-birth" className="block text-xs font-medium">
+                Verify you are 18 or older to enable live AI
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="chatbot-date-of-birth"
+                  name="dateOfBirth"
+                  type="date"
+                  required
+                  value={dateOfBirth}
+                  onChange={(event) => setDateOfBirth(event.target.value)}
+                  aria-describedby="chatbot-age-disclosure"
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 text-xs outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
+                />
+                <Button type="submit" size="sm" disabled={loading || !dateOfBirth || !processingConsent}>
+                  Verify
+                </Button>
+              </div>
+              <label className="flex items-start gap-2 text-[0.68rem] leading-4 text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={processingConsent}
+                  onChange={(event) => setProcessingConsent(event.target.checked)}
+                  className="mt-0.5 accent-primary"
+                />
+                <span>I agree that my chat messages may be processed by OpenAI to generate responses.</span>
+              </label>
+              <p id="chatbot-age-disclosure" className="text-[0.68rem] leading-4 text-muted-foreground">
+                This self-declared age check is not identity verification; your birth date is not stored. OpenAI may retain API messages for abuse monitoring for up to 30 days. Don&apos;t share personal or medical details.
+              </p>
+              {ageError && <p role="alert" className="text-xs text-destructive">{ageError}</p>}
+            </form>
+          )}
+          {statusError && <p role="status" className="px-4 pt-2 text-xs text-destructive">{statusError}</p>}
           <div
             className="flex-1 space-y-3 overflow-y-auto px-4 py-4"
             id="lifeline-guide-history"
             role="log"
             aria-live="polite"
-            aria-relevant="additions"
+            aria-relevant="additions text"
             aria-label="Conversation history"
           >
             {messages.map((item, index) => (
-              <div key={`${item.role}-${index}`} className={`max-w-[90%] rounded-xl px-3 py-2.5 text-sm leading-6 ${item.role === "user" ? "ml-auto bg-primary text-primary-foreground" : "bg-muted text-foreground"}`}>
+              <div key={item.id} className={`max-w-[90%] rounded-xl px-3 py-2.5 text-sm leading-6 ${item.role === "user" ? "ml-auto bg-primary text-primary-foreground" : "bg-muted text-foreground"}`}>
                 <p className="whitespace-pre-wrap">{item.text}</p>
                 {item.sources && item.sources.length > 0 && (
                   <ul className="mt-2 space-y-1 border-t border-border/70 pt-2 text-xs">
@@ -145,14 +404,32 @@ export function ChatbotWidget() {
                     ))}
                   </ul>
                 )}
+                {item.isError && typeof item.retryText === "string" && (
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className="mt-1 h-auto p-0 text-current"
+                    disabled={loading}
+                    onClick={() => void retryMessage(index, item.retryText ?? "")}
+                  >
+                    Try again
+                  </Button>
+                )}
               </div>
             ))}
-            {loading && <p className="text-xs text-muted-foreground">Preparing a response...</p>}
+            {loading && (
+              <p role="status" className="text-xs text-muted-foreground">
+                Lifeline Guide is preparing a response...
+              </p>
+            )}
           </div>
           <form onSubmit={sendMessage} className="border-t border-border p-3">
             <label htmlFor="chatbot-message" className="sr-only">Message Lifeline Guide</label>
             <p id="chatbot-disclaimer" className="mb-2 text-[0.68rem] leading-4 text-muted-foreground">
-              General information only. Don&apos;t share personal or medical details.
+              {providerConfigured
+                ? "General information only. Verified live AI messages go to OpenAI, which may retain them for abuse monitoring for up to 30 days. Lifeline doesn't save chats; don't share personal or medical details."
+                : "This curated FAQ is served by Lifeline and chats aren't saved. Don't share personal or medical details."}
             </p>
             <div className="flex gap-2">
               <input

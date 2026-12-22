@@ -53,7 +53,7 @@ export function SiteHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border/80 bg-background/95 backdrop-blur-xl">
+    <header className={`sticky top-0 ${menuOpen ? "z-[60]" : "z-40"} border-b border-border/80 bg-background/95 backdrop-blur-xl`}>
       <div className="mx-auto flex h-[4.5rem] w-full max-w-7xl items-center justify-between gap-5 px-5 sm:px-8">
         <Link
           href="/"

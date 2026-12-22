@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const apiBaseURL =
+export const apiBaseURL =
   process.env.NEXT_PUBLIC_API_URL ||
   (process.env.NODE_ENV === "development"
     ? "http://localhost:5000/api"
