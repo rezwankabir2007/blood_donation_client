@@ -58,7 +58,10 @@ No production domain is assumed here. Never put backend secrets in
 - Donation-request lists, details, owner controls, and volunteer/admin status
   controls backed by the API.
 - Donor search, admin user management, dashboard data, and server-routed
-  chatbot requests.
+  Lifeline Guide requests. The guide returns a source-linked curated FAQ; it
+  is not live AI and never sends chat text to an AI provider. Do not enter
+  personal or medical details; the guide cannot assess individual eligibility
+  or replace qualified medical advice.
 
 Server-side authorization remains authoritative; client role checks are only
 for presentation. Provider availability and live database mutations must be
