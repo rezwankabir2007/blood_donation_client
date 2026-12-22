@@ -2,7 +2,7 @@
 
 import { Suspense } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
   ClipboardList,
@@ -85,6 +85,7 @@ export function ProtectedWorkspace({
   children,
 }) {
   const { data: session, isPending, error } = authClient.useSession();
+  const router = useRouter();
   const user = session?.user;
 
   if (isPending) {
@@ -117,8 +118,15 @@ export function ProtectedWorkspace({
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
             This area is available to signed-in Lifeline members.
           </p>
-          <Button asChild className="mt-6">
-            <Link href="/login">Sign in <ArrowUpRight aria-hidden="true" /></Link>
+          <Button
+            type="button"
+            className="mt-6"
+            onClick={() => {
+              const callbackURL = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+              router.push(`/login?callbackURL=${encodeURIComponent(callbackURL)}`);
+            }}
+          >
+            Sign in <ArrowUpRight aria-hidden="true" />
           </Button>
         </div>
       </main>

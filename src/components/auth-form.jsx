@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, Heart, LockKeyhole, Mail, MapPin, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
+import { getPostAuthDestination } from "@/lib/auth-redirect.mjs";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address."),
@@ -90,7 +91,16 @@ export function AuthForm({ mode = "login" }) {
         return;
       }
 
-      router.replace("/dashboard");
+      const callbackURL = new URLSearchParams(window.location.search).get(
+        "callbackURL",
+      );
+      router.replace(
+        getPostAuthDestination(
+          callbackURL,
+          result.data?.user?.role,
+          window.location.origin,
+        ),
+      );
       router.refresh();
     } catch (error) {
       setServerError(

@@ -98,26 +98,17 @@ export function SiteHeader() {
           {user ? (
             <>
               <Button variant="ghost" asChild>
-                <Link href="/funding">Funding</Link>
+                <Link href="/profile">Profile</Link>
               </Button>
-              <Button variant="ghost" asChild>
+              <Button asChild>
                 <Link href="/dashboard">Dashboard</Link>
               </Button>
-              <Link
-                href="/profile"
-                className="grid size-9 place-items-center rounded-full bg-secondary text-sm font-bold text-secondary-foreground"
-                aria-label={`Profile for ${user.name || user.email}`}
-              >
-                {(user.name || user.email || "U").slice(0, 1).toUpperCase()}
-              </Link>
               <Button
                 type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Sign out"
+                variant="outline"
                 onClick={handleSignOut}
               >
-                <LogOut aria-hidden="true" />
+                <LogOut aria-hidden="true" /> Log out
               </Button>
             </>
           ) : isPending ? (
@@ -125,11 +116,11 @@ export function SiteHeader() {
           ) : (
             <>
               <Button variant="ghost" asChild>
-                <Link href="/login">Log in</Link>
+                <Link href="/login">Sign in</Link>
               </Button>
               <Button asChild>
                 <Link href="/register">
-                  Become a donor <ArrowUpRight aria-hidden="true" />
+                  Sign up <ArrowUpRight aria-hidden="true" />
                 </Link>
               </Button>
             </>
@@ -178,7 +169,7 @@ export function SiteHeader() {
                 <>
                   <Button asChild variant="outline">
                     <Link href="/profile" onClick={closeMenu}>
-                      My profile
+                      Profile
                     </Link>
                   </Button>
                   <Button asChild>
@@ -192,19 +183,19 @@ export function SiteHeader() {
                     className="col-span-2"
                     onClick={handleSignOut}
                   >
-                    <LogOut aria-hidden="true" /> Sign out
+                    <LogOut aria-hidden="true" /> Log out
                   </Button>
                 </>
               ) : (
                 <>
                   <Button asChild variant="outline">
                     <Link href="/login" onClick={closeMenu}>
-                      Log in
+                      Sign in
                     </Link>
                   </Button>
                   <Button asChild>
                     <Link href="/register" onClick={closeMenu}>
-                      Join the community
+                      Sign up
                     </Link>
                   </Button>
                 </>
