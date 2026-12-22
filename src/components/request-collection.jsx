@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, MapPin, Droplet } from "lucide-react";
+import { ArrowRight, CalendarDays, MapPin, Droplet, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { api, getApiErrorMessage } from "@/lib/api";
 import {
   ErrorState,
@@ -77,7 +78,7 @@ function RequestCard({ request, manageable, ownerActions, onStatusChange, onDele
               <option value="pending">Pending</option>
               <option value="in-progress">In progress</option>
               <option value="done">Done</option>
-              <option value="cancelled">Cancelled</option>
+              <option value="canceled">Cancelled</option>
             </select>
           )}
           {ownerActions && (
@@ -114,6 +115,10 @@ export function RequestCollection({
   ownerActions = false,
 }) {
   const [result, setResult] = useState({ status: "loading" });
+  const [page, setPage] = useState(1);
+  const [searchDraft, setSearchDraft] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const pageSize = compact ? 3 : 12;
 
   async function handleStatusChange(id, status) {
     try {
@@ -157,11 +162,23 @@ export function RequestCollection({
 
   useEffect(() => {
     const controller = new AbortController();
+    const url = new URL(endpoint, "https://lifeline.invalid");
+    url.searchParams.set("page", String(page));
+    url.searchParams.set("limit", String(pageSize));
+    if (searchTerm && !compact) {
+      url.searchParams.set("search", searchTerm);
+    } else {
+      url.searchParams.delete("search");
+    }
 
     api
-      .get(endpoint, { signal: controller.signal })
+      .get(`${url.pathname}${url.search}`, { signal: controller.signal })
       .then(({ data }) => {
-        setResult({ status: "success", requests: extractRequests(data) });
+        setResult({
+          status: "success",
+          requests: extractRequests(data),
+          pagination: data?.pagination,
+        });
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
@@ -172,44 +189,100 @@ export function RequestCollection({
       });
 
     return () => controller.abort();
-  }, [endpoint]);
+  }, [compact, endpoint, page, pageSize, searchTerm]);
 
-  if (result.status === "loading") {
-    return <LoadingState label="Checking for current donation requests..." />;
-  }
-
-  if (result.status === "error") {
-    return (
-      <ErrorState
-        title="Live requests are unavailable"
-        message={result.message}
-      />
-    );
-  }
-
-  if (result.requests.length === 0) {
-    return (
-      <FeatureUnavailable
-        name="Donation requests"
-        detail="There are no eligible pending requests to show right now."
-      />
-    );
-  }
-
-  const requests = compact ? result.requests.slice(0, 3) : result.requests;
+  const requests =
+    result.status === "success" && compact
+      ? result.requests.slice(0, 3)
+      : result.status === "success"
+        ? result.requests
+        : [];
+  const currentPage = result.pagination?.page || page;
+  const totalPages = Math.max(result.pagination?.totalPages || 1, 1);
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {requests.map((request, index) => (
-        <RequestCard
-          key={request.id || request._id || `${request.bloodGroup}-${index}`}
-          request={request}
-          manageable={manageable}
-          ownerActions={ownerActions}
-          onStatusChange={handleStatusChange}
-          onDelete={handleDelete}
+    <div className="space-y-5">
+      {!compact && (
+        <form
+          className="flex max-w-lg gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setPage(1);
+            setSearchTerm(searchDraft.trim());
+          }}
+        >
+          <label htmlFor="request-search" className="sr-only">
+            Search donation requests
+          </label>
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <input
+              id="request-search"
+              type="search"
+              value={searchDraft}
+              onChange={(event) => setSearchDraft(event.target.value)}
+              placeholder="Search recipient, hospital, or location"
+              className="h-10 w-full rounded-lg border border-input bg-card pl-10 pr-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
+            />
+          </div>
+          <Button type="submit" variant="outline">Search</Button>
+        </form>
+      )}
+      {result.status === "loading" && (
+        <LoadingState label="Checking for current donation requests..." />
+      )}
+      {result.status === "error" && (
+        <ErrorState title="Live requests are unavailable" message={result.message} />
+      )}
+      {result.status === "success" && requests.length === 0 && (
+        <FeatureUnavailable
+          name="Donation requests"
+          detail={
+            searchTerm
+              ? "No requests matched those search terms."
+              : "There are no eligible pending requests to show right now."
+          }
         />
-      ))}
+      )}
+      {result.status === "success" && requests.length > 0 && (
+        <>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {requests.map((request, index) => (
+              <RequestCard
+                key={request.id || request._id || `${request.bloodGroup}-${index}`}
+                request={request}
+                manageable={manageable}
+                ownerActions={ownerActions}
+                onStatusChange={handleStatusChange}
+                onDelete={handleDelete}
+              />
+            ))}
+          </div>
+          {!compact && totalPages > 1 && (
+            <div className="flex items-center justify-between gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={currentPage <= 1}
+                onClick={() => setPage(currentPage - 1)}
+              >
+                Previous
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                Page {currentPage} of {totalPages}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={currentPage >= totalPages}
+                onClick={() => setPage(currentPage + 1)}
+              >
+                Next
+              </Button>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

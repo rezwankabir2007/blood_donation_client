@@ -42,24 +42,19 @@ export function DonorSearch() {
     defaultValues: { bloodGroup: "", district: "", upazila: "" },
   });
 
-  async function onSubmit(values) {
-    const validation = searchSchema.safeParse(values);
-    if (!validation.success) {
-      setError("root.search", {
-        message: validation.error.issues[0]?.message || "Check your search details.",
-      });
-      return;
-    }
-
+  async function searchDonors(filters, page = 1) {
     setSearchState({ status: "loading" });
 
     try {
       const { data } = await api.get("/donors/search", {
-        params: Object.fromEntries(
-          Object.entries(validation.data).filter(([, value]) => value),
-        ),
+        params: { ...filters, page, limit: 12 },
       });
-      setSearchState({ status: "success", donors: extractDonors(data) });
+      setSearchState({
+        status: "success",
+        donors: extractDonors(data),
+        pagination: data?.pagination,
+        filters,
+      });
     } catch (error) {
       setSearchState({
         status: "error",
@@ -69,6 +64,25 @@ export function DonorSearch() {
       });
     }
   }
+
+  async function onSubmit(values) {
+    const validation = searchSchema.safeParse(values);
+    if (!validation.success) {
+      setError("root.search", {
+        message: validation.error.issues[0]?.message || "Check your search details.",
+      });
+      return;
+    }
+
+    await searchDonors(
+      Object.fromEntries(
+        Object.entries(validation.data).filter(([, value]) => value),
+      ),
+    );
+  }
+
+  const currentPage = searchState.pagination?.page || 1;
+  const totalPages = Math.max(searchState.pagination?.totalPages || 1, 1);
 
   return (
     <div className="grid gap-8 lg:grid-cols-[0.8fr_1.2fr]">
@@ -159,38 +173,70 @@ export function DonorSearch() {
           />
         )}
         {searchState.status === "success" && searchState.donors.length > 0 && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {searchState.donors.map((donor, index) => (
-              <article
-                key={donor.id || donor._id || `${donor.email}-${index}`}
-                className="rounded-2xl border border-border bg-card p-5"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <span className="grid size-10 place-items-center rounded-full bg-secondary text-secondary-foreground">
-                      <UserRound className="size-5" aria-hidden="true" />
-                    </span>
-                    <div>
-                      <h3 className="font-semibold">{donor.name || "Donor"}</h3>
-                      <p className="text-xs text-muted-foreground">
-                        {[donor.upazila, donor.district].filter(Boolean).join(", ") ||
-                          "Location not provided"}
-                      </p>
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              {searchState.pagination?.total ?? searchState.donors.length} registered donors found
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {searchState.donors.map((donor, index) => (
+                <article
+                  key={donor.id || donor._id || `${donor.email}-${index}`}
+                  className="rounded-2xl border border-border bg-card p-5"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="grid size-10 place-items-center rounded-full bg-secondary text-secondary-foreground">
+                        <UserRound className="size-5" aria-hidden="true" />
+                      </span>
+                      <div>
+                        <h3 className="font-semibold">{donor.name || "Donor"}</h3>
+                        <p className="text-xs text-muted-foreground">
+                          {[donor.upazila, donor.district].filter(Boolean).join(", ") ||
+                            "Location not provided"}
+                        </p>
+                      </div>
                     </div>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-primary/8 px-2.5 py-1 text-xs font-bold text-primary">
+                      <Droplet className="size-3 fill-current" aria-hidden="true" />
+                      {donor.bloodGroup || "—"}
+                    </span>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-primary/8 px-2.5 py-1 text-xs font-bold text-primary">
-                    <Droplet className="size-3 fill-current" aria-hidden="true" />
-                    {donor.bloodGroup || "—"}
-                  </span>
-                </div>
-                {donor.availability && (
-                  <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
-                    <span className="size-2 rounded-full bg-emerald-500" />
-                    {donor.availability}
-                  </p>
-                )}
-              </article>
-            ))}
+                  {donor.availability && (
+                    <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
+                      <span className="size-2 rounded-full bg-emerald-500" />
+                      {donor.availability}
+                    </p>
+                  )}
+                </article>
+              ))}
+            </div>
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={currentPage <= 1 || searchState.status === "loading"}
+                  onClick={() =>
+                    searchDonors(searchState.filters, currentPage - 1)
+                  }
+                >
+                  Previous
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={currentPage >= totalPages || searchState.status === "loading"}
+                  onClick={() =>
+                    searchDonors(searchState.filters, currentPage + 1)
+                  }
+                >
+                  Next
+                </Button>
+              </div>
+            )}
           </div>
         )}
         <p className="mt-4 flex items-start gap-2 text-xs leading-5 text-muted-foreground">

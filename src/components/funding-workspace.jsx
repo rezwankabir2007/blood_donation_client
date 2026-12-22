@@ -55,7 +55,7 @@ export function FundingWorkspace() {
           </span>
           <div>
             <h2 className="font-semibold">Contribute to Lifeline</h2>
-            <p className="text-xs text-muted-foreground">Verified payment integration required</p>
+            <p className="text-xs text-muted-foreground">Sandbox payment integration required</p>
           </div>
         </div>
         <div className="mt-6">
@@ -72,12 +72,12 @@ export function FundingWorkspace() {
           />
         </div>
         {message && <p role="alert" className="mt-4 text-sm text-destructive">{message}</p>}
-        <Button type="submit" className="mt-5" disabled={!result.configured}>
+        <Button type="submit" className="mt-5" disabled={!result.paymentReady}>
           Initiate payment
         </Button>
-        {!result.configured && (
+        {!result.paymentReady && (
           <p className="mt-3 text-xs text-muted-foreground">
-            Payment initiation is disabled until SSLCommerz or Stripe credentials are configured on the backend.
+            Payment initiation remains disabled until the SSLCommerz Sandbox flow is implemented and verified.
           </p>
         )}
       </form>

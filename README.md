@@ -1,36 +1,76 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Lifeline — Blood Donation Platform
 
-## Getting Started
+Lifeline is a Next.js client for a community blood-donation platform. It uses
+the separate Express API in `blood_donation_server`; it does not contain a
+local or mock data store.
 
-First, run the development server:
+## Stack
 
-```bash
+- Next.js App Router, React, Tailwind CSS
+- Better Auth client for account sessions
+- Axios for API requests
+- React Hook Form and Zod for form validation
+
+## Local development
+
+Use Node.js 20.9 or later and npm. Start MongoDB and configure the backend
+first; the API must be available before authentication or data-backed pages
+can load.
+
+```powershell
+Set-Location ..\blood_donation_server
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+In another terminal:
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+```powershell
+Set-Location ..\blood_donation_client
+npm ci
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The client runs at `http://localhost:3000` by default.
 
-## Learn More
+## Client configuration
 
-To learn more about Next.js, take a look at the following resources:
+Copy `.env.example` to `.env.local` for local work:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```dotenv
+NEXT_PUBLIC_API_URL=http://localhost:5000/api
+NEXT_PUBLIC_BETTER_AUTH_URL=http://localhost:5000/api/auth
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+These are public endpoint URLs, not credentials. For production, set both
+values to the owner-controlled HTTPS API origin and Better Auth endpoint.
+No production domain is assumed here. Never put backend secrets in
+`NEXT_PUBLIC_` variables.
 
-## Deploy on Vercel
+## Available client flows
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- Responsive navigation with sign-in, sign-up, donor search, profile, and
+  dashboard links.
+- Better Auth sign-up/sign-in with role-aware dashboard navigation and
+  same-origin callback URL validation.
+- Profile editing and protected profile-image upload.
+- Donation-request lists, details, owner controls, and volunteer/admin status
+  controls backed by the API.
+- Donor search, admin user management, dashboard data, and server-routed
+  chatbot requests.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Server-side authorization remains authoritative; client role checks are only
+for presentation. Provider availability and live database mutations must be
+verified against the deployment's own services.
+
+Payment initiation is intentionally disabled until an SSLCommerz Sandbox
+flow is implemented and verified. Bangladesh district/upazila choices and
+volunteer assignment are not currently supplied as managed datasets/workflows.
+
+## Quality checks
+
+```powershell
+npm test
+npm run lint
+npm run build
+```
