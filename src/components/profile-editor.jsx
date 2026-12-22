@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -8,35 +8,78 @@ import { FeatureNotice } from "@/components/feature-state";
 import { api, getApiErrorMessage } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 
+const bloodGroups = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+const allowedImageTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+const maxImageSize = 2 * 1024 * 1024;
+
 const profileSchema = z.object({
   name: z.string().trim().min(2, "Your name must be at least 2 characters."),
-  bloodGroup: z.string().optional(),
-  district: z.string().trim().optional(),
-  upazila: z.string().trim().optional(),
+  phone: z
+    .string()
+    .trim()
+    .max(30, "Phone number must be 30 characters or less.")
+    .regex(/^[+0-9()\-\s]*$/, "Enter a valid phone number."),
+  bloodGroup: z.union([z.enum(bloodGroups), z.literal("")]),
+  district: z.string().trim().max(100, "District must be 100 characters or less."),
+  upazila: z.string().trim().max(100, "Upazila must be 100 characters or less."),
+  address: z.string().trim().max(250, "Address must be 250 characters or less."),
 });
 
 export function ProfileEditor() {
-  const { data: session } = authClient.useSession();
+  const { data: session, refetch } = authClient.useSession();
   const [message, setMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const [profileImageOverride, setProfileImageOverride] = useState(null);
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState("");
+  const [imageMessage, setImageMessage] = useState("");
+  const [imageError, setImageError] = useState("");
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const imageInput = useRef(null);
+  const previewURL = useRef(null);
+  const user = session?.user;
   const {
     register,
     handleSubmit,
     setError,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm({ defaultValues: { name: "", bloodGroup: "", district: "", upazila: "" } });
+  } = useForm({
+    defaultValues: {
+      name: "",
+      phone: "",
+      bloodGroup: "",
+      district: "",
+      upazila: "",
+      address: "",
+    },
+  });
 
   useEffect(() => {
-    if (session?.user) {
+    if (user) {
       reset({
-        name: session.user.name || "",
-        bloodGroup: session.user.bloodGroup || "",
-        district: session.user.district || "",
-        upazila: session.user.upazila || "",
+        name: user.name || "",
+        phone: user.phone || "",
+        bloodGroup: user.bloodGroup || "",
+        district: user.district || "",
+        upazila: user.upazila || "",
+        address: user.address || "",
       });
     }
-  }, [reset, session?.user]);
+  }, [reset, user]);
+
+  useEffect(() => {
+    return () => {
+      if (previewURL.current) URL.revokeObjectURL(previewURL.current);
+    };
+  }, []);
+
+  function clearImageSelection() {
+    if (previewURL.current) URL.revokeObjectURL(previewURL.current);
+    previewURL.current = null;
+    setImageFile(null);
+    setImagePreview("");
+  }
 
   async function onSubmit(values) {
     setMessage("");
@@ -51,12 +94,96 @@ export function ProfileEditor() {
     }
 
     try {
-      await api.patch("/users/me", validation.data);
+      const { data } = await api.patch("/users/me", validation.data);
+      if (!data?.user || typeof data.user !== "object") {
+        throw new Error("The service did not return the saved profile.");
+      }
+
+      reset({
+        name: data.user.name || "",
+        phone: data.user.phone || "",
+        bloodGroup: data.user.bloodGroup || "",
+        district: data.user.district || "",
+        upazila: data.user.upazila || "",
+        address: data.user.address || "",
+      });
       setMessage("Your profile was updated.");
+      try {
+        await refetch({ query: { disableCookieCache: true } });
+      } catch {
+        setMessage(
+          "Your profile was saved. Reload the page if your account details still look out of date.",
+        );
+      }
     } catch (error) {
-      setErrorMessage(getApiErrorMessage(error, "Profile editing"));
+      setErrorMessage(
+        error instanceof Error && !error.response
+          ? error.message
+          : getApiErrorMessage(error, "Profile editing"),
+      );
     }
   }
+
+  function onImageSelected(event) {
+    const file = event.target.files?.[0] || null;
+    setImageError("");
+    setImageMessage("");
+    clearImageSelection();
+
+    if (!file) return;
+    if (!allowedImageTypes.has(file.type)) {
+      setImageError("Choose a JPEG, PNG, or WebP image.");
+      event.target.value = "";
+      return;
+    }
+    if (file.size === 0 || file.size > maxImageSize) {
+      setImageError("Choose an image smaller than 2 MB.");
+      event.target.value = "";
+      return;
+    }
+    previewURL.current = URL.createObjectURL(file);
+    setImageFile(file);
+    setImagePreview(previewURL.current);
+  }
+
+  async function uploadImage() {
+    if (!imageFile || isUploadingImage) return;
+    setImageError("");
+    setImageMessage("");
+    setIsUploadingImage(true);
+    try {
+      const { data } = await api.post("/users/me/image", imageFile, {
+        headers: { "Content-Type": imageFile.type },
+      });
+      const updatedUser = data?.user;
+      if (!updatedUser || typeof updatedUser.image !== "string") {
+        throw new Error("The service did not return the saved profile image.");
+      }
+
+      setProfileImageOverride(updatedUser.image);
+      clearImageSelection();
+      if (imageInput.current) imageInput.current.value = "";
+      setImageMessage("Your profile image was updated.");
+      try {
+        await refetch({ query: { disableCookieCache: true } });
+      } catch {
+        setImageMessage(
+          "Your profile image was saved. Reload the page if your account details still look out of date.",
+        );
+      }
+    } catch (error) {
+      setImageError(
+        error instanceof Error && !error.response
+          ? error.message
+          : getApiErrorMessage(error, "Profile image upload"),
+      );
+    } finally {
+      setIsUploadingImage(false);
+    }
+  }
+
+  const visibleImage =
+    imagePreview || profileImageOverride || user?.image || "";
 
   return (
     <div className="grid gap-6 xl:grid-cols-[1fr_0.8fr]">
@@ -70,6 +197,44 @@ export function ProfileEditor() {
           Your sign-in details come from your Lifeline account.
         </p>
         <div className="mt-6 space-y-5">
+          <div className="flex flex-wrap items-center gap-4">
+            <div
+              aria-label={visibleImage ? "Profile image preview" : "No profile image"}
+              role="img"
+              className="size-16 rounded-full border border-border bg-muted bg-cover bg-center"
+              style={{
+                backgroundImage: visibleImage
+                  ? `url(${JSON.stringify(visibleImage)})`
+                  : undefined,
+              }}
+            />
+            <div className="min-w-0 flex-1">
+              <label htmlFor="profile-image" className="mb-2 block text-sm font-semibold">
+                Profile image
+              </label>
+              <input
+                ref={imageInput}
+                id="profile-image"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={onImageSelected}
+                className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-2 file:text-xs file:font-semibold file:text-secondary-foreground"
+              />
+              <p className="mt-1 text-xs text-muted-foreground">
+                JPEG, PNG, or WebP; maximum 2 MB.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!imageFile || isUploadingImage}
+              onClick={uploadImage}
+            >
+              {isUploadingImage ? "Uploading..." : "Upload image"}
+            </Button>
+          </div>
+          {imageMessage && <p role="status" className="text-sm text-emerald-700">{imageMessage}</p>}
+          {imageError && <p role="alert" className="text-sm text-destructive">{imageError}</p>}
           <div>
             <label htmlFor="profile-name" className="mb-2 block text-sm font-semibold">
               Full name
@@ -96,12 +261,24 @@ export function ProfileEditor() {
               className="h-11 w-full rounded-lg border border-input bg-muted px-3 text-sm text-muted-foreground"
             />
           </div>
+          <div>
+            <label htmlFor="profile-phone" className="mb-2 block text-sm font-semibold">Phone</label>
+            <input
+              id="profile-phone"
+              type="tel"
+              autoComplete="tel"
+              aria-invalid={Boolean(errors.phone)}
+              className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm aria-[invalid=true]:border-destructive"
+              {...register("phone")}
+            />
+            {errors.phone && <p className="mt-1 text-xs text-destructive">{errors.phone.message}</p>}
+          </div>
           <div className="grid gap-5 sm:grid-cols-2">
             <div>
               <label htmlFor="profile-blood-group" className="mb-2 block text-sm font-semibold">Blood group</label>
               <select id="profile-blood-group" className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm" {...register("bloodGroup")}>
                 <option value="">Not specified</option>
-                {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((group) => <option key={group}>{group}</option>)}
+                {bloodGroups.map((group) => <option key={group}>{group}</option>)}
               </select>
             </div>
             <div>
@@ -111,6 +288,17 @@ export function ProfileEditor() {
             <div className="sm:col-span-2">
               <label htmlFor="profile-upazila" className="mb-2 block text-sm font-semibold">Upazila</label>
               <input id="profile-upazila" className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm" {...register("upazila")} />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="profile-address" className="mb-2 block text-sm font-semibold">Address</label>
+              <textarea
+                id="profile-address"
+                rows={3}
+                aria-invalid={Boolean(errors.address)}
+                className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm aria-[invalid=true]:border-destructive"
+                {...register("address")}
+              />
+              {errors.address && <p className="mt-1 text-xs text-destructive">{errors.address.message}</p>}
             </div>
           </div>
           {message && <p role="status" className="text-sm text-emerald-700">{message}</p>}
@@ -123,12 +311,12 @@ export function ProfileEditor() {
 
       <div className="space-y-4">
         <FeatureNotice title="Profile details">
-          Profile changes are saved to your Lifeline account. Medical eligibility
-          and donor availability must be confirmed directly.
+          Editable contact and donation details are saved to your Lifeline account.
+          Medical eligibility and donor availability must be confirmed directly.
         </FeatureNotice>
-        <FeatureNotice title="Profile image upload is not connected">
-          ImageBB credentials are server-side only. Add a protected upload
-          endpoint before enabling image selection here.
+        <FeatureNotice title="Profile image privacy">
+          Images are uploaded through the protected service. Do not upload
+          sensitive medical documents or information.
         </FeatureNotice>
       </div>
     </div>
