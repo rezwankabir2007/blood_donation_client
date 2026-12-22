@@ -181,10 +181,15 @@ export function ProtectedWorkspace({
           {requiredRoles && !hasRequiredRole ? (
             <FeatureUnavailable
               name="Role-restricted workspace"
+              title={
+                role
+                  ? "This workspace is not available for your role"
+                  : "Your account role is unavailable"
+              }
               detail={
                 role
-                  ? `This page is intended for ${requiredRoles.join(" or ")} accounts. The server must enforce these permissions before this feature can be used.`
-                  : "This account does not include a role. Role assignment and server-side authorization have not been implemented yet."
+                  ? `This page is for ${requiredRoles.join(" or ")} accounts. Contact an administrator if you believe you need access.`
+                  : "Your session does not include a recognized role. Contact an administrator; access is enforced by the server."
               }
             />
           ) : (

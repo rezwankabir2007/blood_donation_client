@@ -172,10 +172,10 @@ export function DonationRequestDetail({ requestId }: { requestId: string }) {
           healthcare provider before donating.
         </p>
         <Button asChild className="mt-5 w-full">
-          <Link href="/login">Sign in to continue</Link>
+          <Link href="/donors">Find registered donors</Link>
         </Button>
         <p className="mt-3 text-center text-xs leading-5 text-muted-foreground">
-          Donor confirmation is not connected to the API yet.
+          Donor profiles are opt-in. A search does not confirm availability or notify the request owner.
         </p>
       </aside>
     </div>

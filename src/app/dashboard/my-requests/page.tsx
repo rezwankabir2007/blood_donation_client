@@ -16,7 +16,7 @@ export default function MyRequestsPage() {
     >
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          Request information is loaded from your account when the service is available.
+          Request details and status are loaded from your account.
         </p>
         <Button asChild>
           <Link href="/dashboard/my-requests/new">Create a request</Link>

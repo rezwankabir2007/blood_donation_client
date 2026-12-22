@@ -25,6 +25,7 @@ const authFields = {
       district: { type: "string", required: false },
       upazila: { type: "string", required: false },
       address: { type: "string", required: false },
+      isDonorPublic: { type: "boolean", required: false, input: false },
     },
   },
 } satisfies BetterAuthOptions;

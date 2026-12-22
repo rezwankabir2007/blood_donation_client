@@ -33,6 +33,7 @@ export interface LifelineUser {
   upazila?: string;
   address?: string;
   isBlocked?: boolean;
+  isDonorPublic?: boolean;
 }
 
 export interface DonationRequest {
@@ -46,6 +47,7 @@ export interface DonationRequest {
   donationDate?: string;
   details?: string;
   description?: string;
+  assignedVolunteerId?: string | null;
   status?: DonationStatus;
   createdAt?: string | Date;
   updatedAt?: string | Date;
@@ -77,7 +79,7 @@ export interface DashboardStats {
   totalDonors: number;
   totalDonationRequests: number;
   pendingDonationRequests: number;
-  totalFunding: number;
+  totalFunding: number | null;
 }
 
 export interface ManagedUser {

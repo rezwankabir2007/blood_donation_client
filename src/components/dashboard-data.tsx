@@ -66,9 +66,9 @@ export function DashboardOverview() {
 
   return (
     <div className="space-y-7">
-      <FeatureNotice title="Your account is connected">
-        Live activity and role-specific tools appear here once their API
-        endpoints and role permissions are available.
+      <FeatureNotice title="Current platform summary">
+        Counts reflect records currently stored in the application. Funding
+        totals remain unavailable while payment processing is disabled.
       </FeatureNotice>
       {result.status === "loading" && (
         <LoadingState label="Loading your dashboard..." />
@@ -93,6 +93,11 @@ export function DashboardOverview() {
                   {isNumber ? value.toLocaleString() : "—"}
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">{label}</p>
+                {key === "totalFunding" && !isNumber && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Unavailable until verified payment processing is enabled.
+                  </p>
+                )}
               </article>
             );
           })}
@@ -121,7 +126,7 @@ export function DashboardOverview() {
           <div>
             <h2 className="font-semibold">Review your profile</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Manage account details when profile tools are available.
+              Update your contact details and donor-search visibility.
             </p>
           </div>
           <ArrowUpRight
@@ -138,8 +143,7 @@ export function DonorDashboardContent() {
   return (
     <div className="space-y-7">
       <FeatureNotice title="Welcome to your donor workspace">
-        Your donation status and personal activity will be shown when donor
-        profile and request APIs are connected.
+        Your latest requests and their current statuses are listed below.
       </FeatureNotice>
       <section>
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">

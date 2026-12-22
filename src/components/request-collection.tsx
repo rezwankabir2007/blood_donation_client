@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { api, getApiErrorMessage } from "@/lib/api";
 import {
   isDonationStatus,
+  type DonationStatus,
   type DonationRequest,
   type Pagination,
 } from "@/lib/types";
+import { authClient } from "@/lib/auth-client";
 import {
   ErrorState,
   FeatureUnavailable,
@@ -36,8 +38,29 @@ interface RequestCardProps {
   request: DonationRequest;
   manageable: boolean;
   ownerActions: boolean;
+  canAssign: boolean;
+  volunteers: VolunteerOption[];
+  volunteersLoading: boolean;
+  assignmentDisabled: boolean;
   onStatusChange: (id: string, status: string) => void;
   onDelete: (id: string) => void;
+  onAssignmentChange: (id: string, volunteerId: string | null) => void;
+}
+
+interface VolunteerOption {
+  id: string;
+  name: string;
+}
+
+function isActiveVolunteer(
+  user: Record<string, unknown>,
+): user is Record<string, unknown> & { id: string; name?: string } {
+  return (
+    user.role === "volunteer" &&
+    user.isBlocked !== true &&
+    typeof user.id === "string" &&
+    user.id.length > 0
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -59,6 +82,9 @@ function isDonationRequest(value: unknown): value is DonationRequest {
       "details",
       "description",
     ].every((key) => value[key] === undefined || typeof value[key] === "string") &&
+    (value.assignedVolunteerId === undefined ||
+      value.assignedVolunteerId === null ||
+      typeof value.assignedVolunteerId === "string") &&
     (value.status === undefined || isDonationStatus(value.status))
   );
 }
@@ -94,15 +120,34 @@ function displayDate(value: string | Date | undefined): string {
     : new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(date);
 }
 
+function statusOptions(current: DonationStatus): DonationStatus[] {
+  if (current === "pending") return ["pending", "in-progress", "canceled"];
+  if (current === "in-progress") return ["in-progress", "done", "canceled"];
+  return [current];
+}
+
+function statusLabel(status: DonationStatus): string {
+  if (status === "in-progress") return "In progress";
+  if (status === "canceled") return "Cancelled";
+  return status[0].toUpperCase() + status.slice(1);
+}
+
 function RequestCard({
   request,
   manageable,
   ownerActions,
+  canAssign,
+  volunteers,
+  volunteersLoading,
+  assignmentDisabled,
   onStatusChange,
   onDelete,
+  onAssignmentChange,
 }: RequestCardProps) {
   const id = request.id || request._id;
   const location = [request.upazila, request.district].filter(Boolean).join(", ");
+  const currentStatus = isDonationStatus(request.status) ? request.status : "pending";
+  const availableStatuses = statusOptions(currentStatus);
 
   return (
     <article className="flex flex-col rounded-2xl border border-border bg-card p-5 transition-shadow hover:shadow-[0_12px_35px_-24px_rgba(70,18,24,0.35)] sm:p-6">
@@ -142,18 +187,60 @@ function RequestCard({
           >
             View request <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
-          {manageable && (
+          {manageable && availableStatuses.length > 1 && (
             <select
               aria-label={`Status for ${request.recipientName || "request"}`}
-              value={request.status || "pending"}
+              value={currentStatus}
               onChange={(event) => onStatusChange(id, event.target.value)}
               className="h-9 rounded-lg border border-input bg-background px-2 text-xs"
             >
-              <option value="pending">Pending</option>
-              <option value="in-progress">In progress</option>
-              <option value="done">Done</option>
-              <option value="canceled">Cancelled</option>
+              {availableStatuses.map((status) => (
+                <option key={status} value={status}>
+                  {statusLabel(status)}
+                </option>
+              ))}
             </select>
+          )}
+          {canAssign && (
+            <label className="w-full text-xs font-semibold">
+              Assign volunteer
+              <select
+                aria-label={`Volunteer assignment for ${request.recipientName || "request"}`}
+                value={request.assignedVolunteerId || ""}
+                disabled={
+                  assignmentDisabled ||
+                  !["pending", "in-progress"].includes(currentStatus)
+                }
+                onChange={(event) =>
+                  onAssignmentChange(id, event.target.value || null)
+                }
+                className="mt-1 h-9 w-full rounded-lg border border-input bg-background px-2 text-xs font-normal"
+              >
+                <option value="">Unassigned</option>
+                {request.assignedVolunteerId &&
+                  !volunteers.some(
+                    (volunteer) => volunteer.id === request.assignedVolunteerId,
+                  ) && (
+                    <option value={request.assignedVolunteerId}>
+                      Existing assignment (unavailable)
+                    </option>
+                  )}
+                {volunteers.map((volunteer) => (
+                  <option key={volunteer.id} value={volunteer.id}>
+                    {volunteer.name}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1 block font-normal text-muted-foreground">
+                {!["pending", "in-progress"].includes(currentStatus)
+                  ? "Only active requests can be assigned."
+                  : volunteersLoading
+                  ? "Loading active volunteers..."
+                  : volunteers.length === 0
+                    ? "No active volunteers are available."
+                    : "Only active volunteer accounts can be assigned."}
+              </span>
+            </label>
           )}
           {ownerActions && (
             <>
@@ -192,7 +279,51 @@ export function RequestCollection({
   const [page, setPage] = useState(1);
   const [searchDraft, setSearchDraft] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
+  const [volunteers, setVolunteers] = useState<VolunteerOption[]>([]);
+  const [volunteerListLoadedFor, setVolunteerListLoadedFor] = useState("");
+  const [assignmentError, setAssignmentError] = useState("");
+  const [assigningRequestId, setAssigningRequestId] = useState("");
+  const { data: session } = authClient.useSession();
+  const canAssign = session?.user.role === "admin";
+  const adminUserId = canAssign ? session.user.id : "";
+  const volunteersLoading = canAssign && volunteerListLoadedFor !== adminUserId;
   const pageSize = compact ? 3 : 12;
+
+  useEffect(() => {
+    if (!adminUserId) return;
+
+    const controller = new AbortController();
+    api
+      .get<unknown>("/users", {
+        params: { role: "volunteer" },
+        signal: controller.signal,
+      })
+      .then(({ data }) => {
+        const payload = isRecord(data) ? data.users : undefined;
+        if (!Array.isArray(payload) || !payload.every(isRecord)) {
+          throw new Error("The service returned an unexpected volunteer list.");
+        }
+        setVolunteers(
+          payload.filter(isActiveVolunteer).map((user) => ({
+              id: user.id,
+              name: typeof user.name === "string" ? user.name : "Volunteer",
+          })),
+        );
+        setAssignmentError("");
+        setVolunteerListLoadedFor(adminUserId);
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setAssignmentError(
+          error instanceof Error && error.message.includes("unexpected")
+            ? error.message
+            : getApiErrorMessage(error, "Volunteer list"),
+        );
+        setVolunteerListLoadedFor(adminUserId);
+      });
+
+    return () => controller.abort();
+  }, [adminUserId]);
 
   async function handleStatusChange(id: string, status: string) {
     if (!isDonationStatus(status)) return;
@@ -247,6 +378,39 @@ export function RequestCollection({
         status: "error",
         message: getApiErrorMessage(error, "Request deletion"),
       });
+    }
+  }
+
+  async function handleAssignmentChange(id: string, volunteerId: string | null) {
+    setAssignmentError("");
+    setAssigningRequestId(id);
+    try {
+      const { data } = await api.patch<unknown>(
+        `/donation-requests/${encodeURIComponent(id)}/assignment`,
+        { volunteerId },
+      );
+      const payload = isRecord(data) ? data.request : undefined;
+      if (!isDonationRequest(payload)) {
+        throw new Error("The service did not return the saved assignment.");
+      }
+      setResult((current) =>
+        current.status === "success"
+          ? {
+              ...current,
+              requests: current.requests.map((request) =>
+                (request.id || request._id) === id ? payload : request,
+              ),
+            }
+          : current,
+      );
+    } catch (error) {
+      setAssignmentError(
+        error instanceof Error && error.message.includes("saved assignment")
+          ? error.message
+          : getApiErrorMessage(error, "Volunteer assignment"),
+      );
+    } finally {
+      setAssigningRequestId("");
     }
   }
 
@@ -325,6 +489,11 @@ export function RequestCollection({
           <Button type="submit" variant="outline">Search</Button>
         </form>
       )}
+      {assignmentError && (
+        <p role="alert" className="text-sm text-destructive">
+          {assignmentError}
+        </p>
+      )}
       {result.status === "loading" && (
         <LoadingState label="Checking for current donation requests..." />
       )}
@@ -351,8 +520,15 @@ export function RequestCollection({
                 request={request}
                 manageable={manageable}
                 ownerActions={ownerActions}
+                canAssign={canAssign}
+                volunteers={volunteers}
+                volunteersLoading={volunteersLoading}
+                assignmentDisabled={
+                  volunteersLoading || assigningRequestId === (request.id || request._id)
+                }
                 onStatusChange={handleStatusChange}
                 onDelete={handleDelete}
+                onAssignmentChange={handleAssignmentChange}
               />
             ))}
           </div>

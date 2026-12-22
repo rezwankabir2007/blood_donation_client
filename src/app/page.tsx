@@ -25,7 +25,7 @@ const steps = [
     number: "02",
     title: "Find a connection",
     description:
-      "Explore donation requests and donor information when those services are available.",
+      "Explore community requests and donor profiles that opted into public search.",
     icon: MapPin,
   },
   {
@@ -350,8 +350,8 @@ export default function Home() {
                 Be there when someone needs support.
               </h2>
               <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                Current requests appear here when the donation-request service
-                is available.
+                Pending requests shared by the community appear here when
+                available.
               </p>
             </div>
             <Button asChild variant="outline">

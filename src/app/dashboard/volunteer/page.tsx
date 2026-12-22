@@ -15,10 +15,10 @@ export default function VolunteerDashboardPage() {
     >
       <div className="space-y-6">
         <FeatureNotice title="Volunteer request tools">
-          Volunteer accounts can review requests and update their coordination
-          status. Admin-only user management remains restricted.
+          Volunteer accounts can review their assigned requests and update
+          permitted statuses. Admin-only user management remains restricted.
         </FeatureNotice>
-        <RequestCollection endpoint="/donation-requests" manageable />
+        <RequestCollection endpoint="/donation-requests/coordination" manageable />
       </div>
     </ProtectedWorkspace>
   );

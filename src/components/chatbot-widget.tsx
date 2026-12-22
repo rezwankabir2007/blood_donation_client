@@ -2,7 +2,7 @@
 
 import type { FormEvent } from "react";
 import { useRef, useState } from "react";
-import { MessageCircle, Send, X } from "lucide-react";
+import { MessageCircle, RotateCcw, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api, getApiErrorMessage } from "@/lib/api";
 
@@ -16,6 +16,11 @@ interface ChatSource {
   label: string;
   url: string;
 }
+
+const initialAssistantMessage: ChatMessage = {
+  role: "assistant",
+  text: "Hi! I share general information from a curated FAQ, not live AI. I can't assess personal eligibility or provide medical advice.",
+};
 
 function isChatSource(value: unknown): value is ChatSource {
   return (
@@ -35,10 +40,7 @@ export function ChatbotWidget() {
   const [loading, setLoading] = useState(false);
   const requestInFlight = useRef(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      role: "assistant",
-      text: "Hi! I share general information from a curated FAQ, not live AI. I can't assess personal eligibility or provide medical advice.",
-    },
+    initialAssistantMessage,
   ]);
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
@@ -96,9 +98,25 @@ export function ChatbotWidget() {
                 Curated FAQ · not live AI
               </p>
             </div>
-            <Button type="button" variant="ghost" size="icon" aria-label="Close chat" onClick={() => setOpen(false)}>
-              <X className="size-4" />
-            </Button>
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Start new conversation"
+                title="Start new conversation"
+                disabled={loading}
+                onClick={() => {
+                  setMessage("");
+                  setMessages([initialAssistantMessage]);
+                }}
+              >
+                <RotateCcw className="size-4" />
+              </Button>
+              <Button type="button" variant="ghost" size="icon" aria-label="Close chat" onClick={() => setOpen(false)}>
+                <X className="size-4" />
+              </Button>
+            </div>
           </header>
           <div
             className="flex-1 space-y-3 overflow-y-auto px-4 py-4"

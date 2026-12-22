@@ -26,6 +26,7 @@ const profileSchema = z.object({
   district: z.string().trim().max(100, "District must be 100 characters or less."),
   upazila: z.string().trim().max(100, "Upazila must be 100 characters or less."),
   address: z.string().trim().max(250, "Address must be 250 characters or less."),
+  isDonorPublic: z.boolean(),
 });
 type ProfileFormValues = z.infer<typeof profileSchema>;
 
@@ -75,6 +76,7 @@ export function ProfileEditor() {
       district: "",
       upazila: "",
       address: "",
+      isDonorPublic: false,
     },
   });
 
@@ -90,6 +92,7 @@ export function ProfileEditor() {
         district: user.district || "",
         upazila: user.upazila || "",
         address: user.address || "",
+        isDonorPublic: user.isDonorPublic === true,
       });
     }
   }, [reset, user]);
@@ -133,6 +136,7 @@ export function ProfileEditor() {
         district: getString(data.user, "district"),
         upazila: getString(data.user, "upazila"),
         address: getString(data.user, "address"),
+        isDonorPublic: data.user.isDonorPublic === true,
       });
       setMessage("Your profile was updated.");
       try {
@@ -324,6 +328,23 @@ export function ProfileEditor() {
               {errors.address && <p className="mt-1 text-xs text-destructive">{errors.address.message}</p>}
             </div>
           </div>
+          <label className="flex items-start gap-3 rounded-lg border border-border p-4">
+            <input
+              type="checkbox"
+              className="mt-1 size-4 accent-primary"
+              {...register("isDonorPublic")}
+            />
+            <span>
+              <span className="block text-sm font-semibold">
+                Include me in public donor search
+              </span>
+              <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+                When enabled, your name, blood group, district, and upazila may
+                appear in search results. This does not confirm current
+                availability. Your phone, email, and address stay private.
+              </span>
+            </span>
+          </label>
           {message && <p role="status" className="text-sm text-emerald-700">{message}</p>}
           {errorMessage && <p role="alert" className="text-sm text-destructive">{errorMessage}</p>}
           <Button type="submit" disabled={isSubmitting}>

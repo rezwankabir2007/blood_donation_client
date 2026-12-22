@@ -9,10 +9,10 @@ export default function AllRequestsPage() {
   return (
     <ProtectedWorkspace
       title="All donation requests"
-      description="Review donation requests available for community coordination."
+      description="Review active requests. Volunteers see only requests assigned to them."
       requiredRoles={["volunteer", "admin"]}
     >
-      <RequestCollection endpoint="/donation-requests" manageable />
+      <RequestCollection endpoint="/donation-requests/coordination" manageable />
     </ProtectedWorkspace>
   );
 }

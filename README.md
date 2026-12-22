@@ -55,8 +55,11 @@ No production domain is assumed here. Never put backend secrets in
 - Better Auth sign-up/sign-in with role-aware dashboard navigation and
   same-origin callback URL validation.
 - Profile editing and protected profile-image upload.
+- Donor search visibility is opt-in. Public results include only a donor's
+  name, blood group, district, and upazila; contact details stay private.
 - Donation-request lists, details, owner controls, and volunteer/admin status
-  controls backed by the API.
+  controls backed by the API. Volunteers see only requests assigned to them;
+  admins can assign active requests to unblocked volunteer accounts.
 - Donor search, admin user management, dashboard data, and server-routed
   Lifeline Guide requests. The guide returns a source-linked curated FAQ; it
   is not live AI and never sends chat text to an AI provider. Do not enter
@@ -68,8 +71,8 @@ for presentation. Provider availability and live database mutations must be
 verified against the deployment's own services.
 
 Payment initiation is intentionally disabled until an SSLCommerz Sandbox
-flow is implemented and verified. Bangladesh district/upazila choices and
-volunteer assignment are not currently supplied as managed datasets/workflows.
+flow is implemented and verified. Bangladesh district/upazila choices are
+still free-text fields; a verified managed reference dataset is not included.
 
 ## Quality checks
 
