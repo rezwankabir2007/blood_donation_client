@@ -6,12 +6,14 @@ export const metadata = {
   title: "Donation request | Lifeline",
 };
 
-async function RequestDetails({ params }) {
+type DonationRequestPageProps = { params: Promise<{ id: string }> };
+
+async function RequestDetails({ params }: DonationRequestPageProps) {
   const { id } = await params;
   return <DonationRequestDetail requestId={id} />;
 }
 
-export default function DonationRequestPage({ params }) {
+export default function DonationRequestPage({ params }: DonationRequestPageProps) {
   return (
     <main id="main-content" className="mx-auto min-h-[65vh] w-full max-w-7xl px-5 py-12 sm:px-8 sm:py-16">
       <PageIntro

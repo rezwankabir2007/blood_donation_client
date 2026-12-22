@@ -1,14 +1,26 @@
 "use client";
 
+import type { ComponentPropsWithoutRef } from "react";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, type UseFormSetError } from "react-hook-form";
 import { z } from "zod";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Eye, EyeOff, Heart, LockKeyhole, Mail, MapPin, UserRound } from "lucide-react";
+import {
+  ArrowRight,
+  Eye,
+  EyeOff,
+  Heart,
+  LockKeyhole,
+  Mail,
+  MapPin,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
-import { getPostAuthDestination } from "@/lib/auth-redirect.mjs";
+import { getPostAuthDestination } from "@/lib/auth-redirect";
+import { parseUserRole } from "@/lib/types";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address."),
@@ -24,7 +36,16 @@ const registrationSchema = z.object({
   upazila: z.string().trim().min(2, "Enter your upazila."),
 });
 
-function Field({ id, label, icon: Icon, error, ...props }) {
+type AuthFormValues = z.infer<typeof registrationSchema>;
+
+interface FieldProps extends ComponentPropsWithoutRef<"input"> {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  error?: string;
+}
+
+function Field({ id, label, icon: Icon, error, ...props }: FieldProps) {
   return (
     <div>
       <label htmlFor={id} className="mb-2 block text-sm font-semibold">
@@ -52,7 +73,26 @@ function Field({ id, label, icon: Icon, error, ...props }) {
   );
 }
 
-export function AuthForm({ mode = "login" }) {
+function setValidationErrors(
+  validationError: z.ZodError,
+  setError: UseFormSetError<AuthFormValues>,
+) {
+  validationError.issues.forEach((issue) => {
+    const field = issue.path[0];
+    if (
+      field === "name" ||
+      field === "email" ||
+      field === "password" ||
+      field === "bloodGroup" ||
+      field === "district" ||
+      field === "upazila"
+    ) {
+      setError(field, { type: "manual", message: issue.message });
+    }
+  });
+}
+
+export function AuthForm({ mode = "login" }: { mode?: "login" | "register" }) {
   const isRegistration = mode === "register";
   const [passwordVisible, setPasswordVisible] = useState(false);
   const router = useRouter();
@@ -62,29 +102,36 @@ export function AuthForm({ mode = "login" }) {
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm({
-    defaultValues: { name: "", email: "", password: "", bloodGroup: "", district: "", upazila: "" },
+  } = useForm<AuthFormValues>({
+    defaultValues: {
+      name: "",
+      email: "",
+      password: "",
+      bloodGroup: "",
+      district: "",
+      upazila: "",
+    },
   });
 
-  async function onSubmit(values) {
+  async function onSubmit(values: AuthFormValues) {
     setServerError("");
-    const schema = isRegistration ? registrationSchema : loginSchema;
-    const validation = schema.safeParse(values);
-
-    if (!validation.success) {
-      validation.error.issues.forEach((issue) => {
-        const field = issue.path[0];
-        if (typeof field === "string") {
-          setError(field, { type: "manual", message: issue.message });
-        }
-      });
-      return;
-    }
-
     try {
-      const result = isRegistration
-        ? await authClient.signUp.email(validation.data)
-        : await authClient.signIn.email(validation.data);
+      let result;
+      if (isRegistration) {
+        const validation = registrationSchema.safeParse(values);
+        if (!validation.success) {
+          setValidationErrors(validation.error, setError);
+          return;
+        }
+        result = await authClient.signUp.email(validation.data);
+      } else {
+        const validation = loginSchema.safeParse(values);
+        if (!validation.success) {
+          setValidationErrors(validation.error, setError);
+          return;
+        }
+        result = await authClient.signIn.email(validation.data);
+      }
 
       if (result.error) {
         setServerError(result.error.message || "Authentication failed. Try again.");
@@ -97,7 +144,7 @@ export function AuthForm({ mode = "login" }) {
       router.replace(
         getPostAuthDestination(
           callbackURL,
-          result.data?.user?.role,
+          parseUserRole(result.data?.user?.role),
           window.location.origin,
         ),
       );

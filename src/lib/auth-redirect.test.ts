@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   getPostAuthDestination,
   getRoleDashboardPath,
-} from "./auth-redirect.mjs";
+} from "./auth-redirect";
 
 test("uses a dashboard appropriate to the authenticated role", () => {
   assert.equal(getRoleDashboardPath("admin"), "/dashboard/admin");

@@ -11,6 +11,7 @@ import {
   LoadingState,
 } from "@/components/feature-state";
 import { api, getApiErrorMessage } from "@/lib/api";
+import type { Donor, Pagination } from "@/lib/types";
 
 const searchSchema = z
   .object({
@@ -24,48 +25,96 @@ const searchSchema = z
     { message: "Choose a blood group or enter a location to search." },
   );
 
-function extractDonors(payload) {
-  if (Array.isArray(payload)) return payload;
-  if (Array.isArray(payload?.donors)) return payload.donors;
-  if (Array.isArray(payload?.data)) return payload.data;
+type SearchFilters = {
+  bloodGroup?: string;
+  district?: string;
+  upazila?: string;
+};
+type SearchFormValues = z.infer<typeof searchSchema>;
+type SearchState =
+  | { status: "idle" | "loading" }
+  | { status: "error"; message: string }
+  | {
+      status: "success";
+      donors: Donor[];
+      pagination?: Pagination;
+      filters: SearchFilters;
+    };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isDonor(value: unknown): value is Donor {
+  return (
+    isRecord(value) &&
+    ["id", "_id", "name", "bloodGroup", "district", "upazila", "availability"].every(
+      (key) => value[key] === undefined || typeof value[key] === "string",
+    )
+  );
+}
+
+function isPagination(value: unknown): value is Pagination {
+  return (
+    isRecord(value) &&
+    ["page", "limit", "total", "totalPages"].every(
+      (key) => typeof value[key] === "number",
+    )
+  );
+}
+
+function extractDonors(payload: unknown): Donor[] {
+  if (Array.isArray(payload) && payload.every(isDonor)) return payload;
+  if (!isRecord(payload)) {
+    throw new Error("The API returned an unexpected donor-search format.");
+  }
+  if (Array.isArray(payload.donors) && payload.donors.every(isDonor)) {
+    return payload.donors;
+  }
+  if (Array.isArray(payload.data) && payload.data.every(isDonor)) {
+    return payload.data;
+  }
   throw new Error("The API returned an unexpected donor-search format.");
 }
 
 export function DonorSearch() {
-  const [searchState, setSearchState] = useState({ status: "idle" });
+  const [searchState, setSearchState] = useState<SearchState>({ status: "idle" });
   const {
     register,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm({
+  } = useForm<SearchFormValues>({
     defaultValues: { bloodGroup: "", district: "", upazila: "" },
   });
 
-  async function searchDonors(filters, page = 1) {
+  async function searchDonors(filters: SearchFilters, page = 1) {
     setSearchState({ status: "loading" });
 
     try {
-      const { data } = await api.get("/donors/search", {
+      const { data } = await api.get<unknown>("/donors/search", {
         params: { ...filters, page, limit: 12 },
       });
+      const payload = isRecord(data) ? data : undefined;
       setSearchState({
         status: "success",
         donors: extractDonors(data),
-        pagination: data?.pagination,
+        pagination: isPagination(payload?.pagination)
+          ? payload.pagination
+          : undefined,
         filters,
       });
     } catch (error) {
       setSearchState({
         status: "error",
-        message: error.message?.includes("unexpected")
+        message: error instanceof Error && error.message.includes("unexpected")
           ? error.message
           : getApiErrorMessage(error, "Donor search"),
       });
     }
   }
 
-  async function onSubmit(values) {
+  async function onSubmit(values: SearchFormValues) {
     const validation = searchSchema.safeParse(values);
     if (!validation.success) {
       setError("root.search", {
@@ -74,15 +123,19 @@ export function DonorSearch() {
       return;
     }
 
-    await searchDonors(
-      Object.fromEntries(
-        Object.entries(validation.data).filter(([, value]) => value),
-      ),
-    );
+    const filters: SearchFilters = {};
+    if (validation.data.bloodGroup) filters.bloodGroup = validation.data.bloodGroup;
+    if (validation.data.district) filters.district = validation.data.district;
+    if (validation.data.upazila) filters.upazila = validation.data.upazila;
+    await searchDonors(filters);
   }
 
-  const currentPage = searchState.pagination?.page || 1;
-  const totalPages = Math.max(searchState.pagination?.totalPages || 1, 1);
+  const currentPage =
+    searchState.status === "success" ? searchState.pagination?.page || 1 : 1;
+  const totalPages =
+    searchState.status === "success"
+      ? Math.max(searchState.pagination?.totalPages || 1, 1)
+      : 1;
 
   return (
     <div className="grid gap-8 lg:grid-cols-[0.8fr_1.2fr]">
@@ -180,7 +233,7 @@ export function DonorSearch() {
             <div className="grid gap-4 sm:grid-cols-2">
               {searchState.donors.map((donor, index) => (
                 <article
-                  key={donor.id || donor._id || `${donor.email}-${index}`}
+                  key={donor.id || donor._id || `${donor.name || "donor"}-${index}`}
                   className="rounded-2xl border border-border bg-card p-5"
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -215,7 +268,7 @@ export function DonorSearch() {
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={currentPage <= 1 || searchState.status === "loading"}
+                  disabled={currentPage <= 1}
                   onClick={() =>
                     searchDonors(searchState.filters, currentPage - 1)
                   }
@@ -228,7 +281,7 @@ export function DonorSearch() {
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={currentPage >= totalPages || searchState.status === "loading"}
+                  disabled={currentPage >= totalPages}
                   onClick={() =>
                     searchDonors(searchState.filters, currentPage + 1)
                   }

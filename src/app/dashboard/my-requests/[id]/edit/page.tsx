@@ -7,14 +7,16 @@ export const metadata = {
   title: "Edit donation request | Lifeline",
 };
 
-async function EditRequestContent({ params }) {
+type EditRequestPageProps = { params: Promise<{ id: string }> };
+
+async function EditRequestContent({ params }: EditRequestPageProps) {
   const { id } = await params;
   return (
     <DonationRequestForm requestId={id} />
   );
 }
 
-export default function EditRequestPage({ params }) {
+export default function EditRequestPage({ params }: EditRequestPageProps) {
   return (
     <ProtectedWorkspace
       title="Edit donation request"

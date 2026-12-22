@@ -5,15 +5,51 @@ import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api, getApiErrorMessage } from "@/lib/api";
 import { ErrorState, FeatureUnavailable, LoadingState } from "@/components/feature-state";
+import {
+  parseUserRole,
+  type ManagedUser,
+} from "@/lib/types";
+import type { Dispatch, SetStateAction } from "react";
 
-function extractRows(payload, resourceKey) {
-  if (Array.isArray(payload)) return payload;
-  if (Array.isArray(payload?.[resourceKey])) return payload[resourceKey];
-  if (Array.isArray(payload?.data)) return payload.data;
+type UserTableResult =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "success"; users: ManagedUser[] };
+
+type UserUpdate = Partial<Pick<ManagedUser, "role" | "isBlocked">>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isManagedUser(value: unknown): value is ManagedUser {
+  return (
+    isRecord(value) &&
+    (value.id === undefined || typeof value.id === "string") &&
+    (value._id === undefined || typeof value._id === "string") &&
+    (value.name === undefined || typeof value.name === "string") &&
+    (value.email === undefined || typeof value.email === "string") &&
+    (value.role === undefined || parseUserRole(value.role) !== undefined) &&
+    (value.isBlocked === undefined || typeof value.isBlocked === "boolean") &&
+    (value.status === undefined || typeof value.status === "string")
+  );
+}
+
+function extractRows(payload: unknown, resourceKey: string): ManagedUser[] {
+  if (Array.isArray(payload) && payload.every(isManagedUser)) return payload;
+  if (!isRecord(payload)) {
+    throw new Error(`The API returned an unexpected ${resourceKey} format.`);
+  }
+  if (Array.isArray(payload[resourceKey]) && payload[resourceKey].every(isManagedUser)) {
+    return payload[resourceKey];
+  }
+  if (Array.isArray(payload.data) && payload.data.every(isManagedUser)) {
+    return payload.data;
+  }
   throw new Error(`The API returned an unexpected ${resourceKey} format.`);
 }
 
-function formatDate(value) {
+function formatDate(value: string | Date | undefined): string {
   if (!value) return "Not provided";
   const date = new Date(value);
   if (Number.isNaN(date.valueOf())) return "Not provided";
@@ -21,7 +57,7 @@ function formatDate(value) {
 }
 
 export function UserTable() {
-  const [result, setResult] = useState({ status: "loading" });
+  const [result, setResult] = useState<UserTableResult>({ status: "loading" });
   const [actionError, setActionError] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -29,7 +65,7 @@ export function UserTable() {
   useEffect(() => {
     const controller = new AbortController();
     api
-      .get("/users", { signal: controller.signal })
+      .get<unknown>("/users", { signal: controller.signal })
       .then(({ data }) => {
         setResult({ status: "success", users: extractRows(data, "users") });
       })
@@ -37,7 +73,7 @@ export function UserTable() {
         if (controller.signal.aborted) return;
         setResult({
           status: "error",
-          message: error.message?.includes("unexpected")
+          message: error instanceof Error && error.message.includes("unexpected")
             ? error.message
             : getApiErrorMessage(error, "User management"),
         });
@@ -72,16 +108,24 @@ export function UserTable() {
   const pageCount = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
   const visibleUsers = filteredUsers.slice((page - 1) * pageSize, page * pageSize);
 
-  async function updateUser(id, update) {
+  async function updateUser(id: string | undefined, update: UserUpdate) {
+    if (!id) {
+      setActionError("This user record does not include an ID and cannot be updated.");
+      return;
+    }
     setActionError("");
     try {
       await api.patch(`/users/${encodeURIComponent(id)}`, update);
-      setResult((current) => ({
-        ...current,
-        users: current.users.map((user) =>
-          (user.id || user._id) === id ? { ...user, ...update } : user,
-        ),
-      }));
+      setResult((current) =>
+        current.status === "success"
+          ? {
+              ...current,
+              users: current.users.map((user) =>
+                (user.id || user._id) === id ? { ...user, ...update } : user,
+              ),
+            }
+          : current,
+      );
     } catch (error) {
       setActionError(getApiErrorMessage(error, "User update"));
     }
@@ -141,7 +185,10 @@ export function UserTable() {
                       aria-label={`Role for ${user.name || user.email}`}
                       className="h-9 rounded-lg border border-input bg-background px-2 text-xs"
                       value={user.role || "donor"}
-                      onChange={(event) => updateUser(user.id || user._id, { role: event.target.value })}
+                      onChange={(event) => {
+                        const role = parseUserRole(event.target.value);
+                        if (role) updateUser(user.id || user._id, { role });
+                      }}
                     >
                       <option value="donor">Donor</option>
                       <option value="volunteer">Volunteer</option>
@@ -200,7 +247,15 @@ export function UserTable() {
   );
 }
 
-function SearchField({ query, setQuery, setPage }) {
+function SearchField({
+  query,
+  setQuery,
+  setPage,
+}: {
+  query: string;
+  setQuery: Dispatch<SetStateAction<string>>;
+  setPage: Dispatch<SetStateAction<number>>;
+}) {
   return (
     <div className="relative max-w-sm">
       <Search

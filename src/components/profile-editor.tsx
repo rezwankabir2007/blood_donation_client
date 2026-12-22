@@ -1,14 +1,17 @@
 "use client";
 
+import type { ChangeEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import axios from "axios";
 import { Button } from "@/components/ui/button";
 import { FeatureNotice } from "@/components/feature-state";
 import { api, getApiErrorMessage } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 
-const bloodGroups = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+const bloodGroups = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
+const bloodGroupSet: ReadonlySet<string> = new Set(bloodGroups);
 const allowedImageTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 const maxImageSize = 2 * 1024 * 1024;
 
@@ -24,19 +27,39 @@ const profileSchema = z.object({
   upazila: z.string().trim().max(100, "Upazila must be 100 characters or less."),
   address: z.string().trim().max(250, "Address must be 250 characters or less."),
 });
+type ProfileFormValues = z.infer<typeof profileSchema>;
+
+function isBloodGroup(value: string): value is ProfileFormValues["bloodGroup"] {
+  return value === "" || bloodGroupSet.has(value);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function getString(record: Record<string, unknown>, key: string): string {
+  const value = record[key];
+  return typeof value === "string" ? value : "";
+}
+
+function getProfileErrorMessage(error: unknown, resource: string): string {
+  return error instanceof Error && !axios.isAxiosError(error)
+    ? error.message
+    : getApiErrorMessage(error, resource);
+}
 
 export function ProfileEditor() {
   const { data: session, refetch } = authClient.useSession();
   const [message, setMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
-  const [profileImageOverride, setProfileImageOverride] = useState(null);
-  const [imageFile, setImageFile] = useState(null);
+  const [profileImageOverride, setProfileImageOverride] = useState<string | null>(null);
+  const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState("");
   const [imageMessage, setImageMessage] = useState("");
   const [imageError, setImageError] = useState("");
   const [isUploadingImage, setIsUploadingImage] = useState(false);
-  const imageInput = useRef(null);
-  const previewURL = useRef(null);
+  const imageInput = useRef<HTMLInputElement | null>(null);
+  const previewURL = useRef<string | null>(null);
   const user = session?.user;
   const {
     register,
@@ -44,7 +67,7 @@ export function ProfileEditor() {
     setError,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm({
+  } = useForm<ProfileFormValues>({
     defaultValues: {
       name: "",
       phone: "",
@@ -60,7 +83,10 @@ export function ProfileEditor() {
       reset({
         name: user.name || "",
         phone: user.phone || "",
-        bloodGroup: user.bloodGroup || "",
+        bloodGroup:
+          typeof user.bloodGroup === "string" && isBloodGroup(user.bloodGroup)
+            ? user.bloodGroup
+            : "",
         district: user.district || "",
         upazila: user.upazila || "",
         address: user.address || "",
@@ -81,7 +107,7 @@ export function ProfileEditor() {
     setImagePreview("");
   }
 
-  async function onSubmit(values) {
+  async function onSubmit(values: ProfileFormValues) {
     setMessage("");
     setErrorMessage("");
     const validation = profileSchema.safeParse(values);
@@ -94,18 +120,19 @@ export function ProfileEditor() {
     }
 
     try {
-      const { data } = await api.patch("/users/me", validation.data);
-      if (!data?.user || typeof data.user !== "object") {
+      const { data } = await api.patch<{ user?: unknown }>("/users/me", validation.data);
+      if (!isRecord(data.user)) {
         throw new Error("The service did not return the saved profile.");
       }
 
+      const savedBloodGroup = getString(data.user, "bloodGroup");
       reset({
-        name: data.user.name || "",
-        phone: data.user.phone || "",
-        bloodGroup: data.user.bloodGroup || "",
-        district: data.user.district || "",
-        upazila: data.user.upazila || "",
-        address: data.user.address || "",
+        name: getString(data.user, "name"),
+        phone: getString(data.user, "phone"),
+        bloodGroup: isBloodGroup(savedBloodGroup) ? savedBloodGroup : "",
+        district: getString(data.user, "district"),
+        upazila: getString(data.user, "upazila"),
+        address: getString(data.user, "address"),
       });
       setMessage("Your profile was updated.");
       try {
@@ -117,14 +144,12 @@ export function ProfileEditor() {
       }
     } catch (error) {
       setErrorMessage(
-        error instanceof Error && !error.response
-          ? error.message
-          : getApiErrorMessage(error, "Profile editing"),
+        getProfileErrorMessage(error, "Profile editing"),
       );
     }
   }
 
-  function onImageSelected(event) {
+  function onImageSelected(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] || null;
     setImageError("");
     setImageMessage("");
@@ -152,10 +177,10 @@ export function ProfileEditor() {
     setImageMessage("");
     setIsUploadingImage(true);
     try {
-      const { data } = await api.post("/users/me/image", imageFile, {
+      const { data } = await api.post<{ user?: unknown }>("/users/me/image", imageFile, {
         headers: { "Content-Type": imageFile.type },
       });
-      const updatedUser = data?.user;
+      const updatedUser = isRecord(data.user) ? data.user : undefined;
       if (!updatedUser || typeof updatedUser.image !== "string") {
         throw new Error("The service did not return the saved profile image.");
       }
@@ -173,9 +198,7 @@ export function ProfileEditor() {
       }
     } catch (error) {
       setImageError(
-        error instanceof Error && !error.response
-          ? error.message
-          : getApiErrorMessage(error, "Profile image upload"),
+        getProfileErrorMessage(error, "Profile image upload"),
       );
     } finally {
       setIsUploadingImage(false);

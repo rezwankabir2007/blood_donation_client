@@ -18,8 +18,8 @@ export const api = axios.create({
   },
 });
 
-export function getApiErrorMessage(error, resource) {
-  if (!axios.isAxiosError(error)) {
+export function getApiErrorMessage(error: unknown, resource: string): string {
+  if (!axios.isAxiosError<{ message?: unknown }>(error)) {
     return `We couldn't load ${resource}. Please try again.`;
   }
 

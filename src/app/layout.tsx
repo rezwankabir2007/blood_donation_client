@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import type { ReactNode } from "react";
 import "./globals.css";
 import { AppProviders } from "@/components/providers";
 import { SiteFooter } from "@/components/site-footer";
@@ -11,7 +12,7 @@ export const metadata = {
     "Connect with your community and make blood donation easier, one act of care at a time.",
 };
 
-export default function RootLayout({ children }) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body className="min-h-screen antialiased">

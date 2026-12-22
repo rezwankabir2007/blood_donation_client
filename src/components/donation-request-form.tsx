@@ -17,11 +17,37 @@ const requestSchema = z.object({
   donationDate: z.string().min(1, "Choose a requested donation date."),
   details: z.string().trim().max(1000, "Keep details under 1000 characters."),
 });
+type RequestFormValues = z.infer<typeof requestSchema>;
+type RequestField = keyof RequestFormValues;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function getString(record: Record<string, unknown>, key: string): string {
+  const value = record[key];
+  return typeof value === "string" ? value : "";
+}
+
+function getSavedRequestId(payload: unknown): string | undefined {
+  if (!isRecord(payload)) return undefined;
+  const request = isRecord(payload.request) ? payload.request : undefined;
+  const nested = isRecord(payload.data) ? payload.data : undefined;
+  const candidates = [
+    request?.id,
+    request?._id,
+    payload.id,
+    payload._id,
+    nested?.id,
+    nested?._id,
+  ];
+  return candidates.find((candidate): candidate is string => typeof candidate === "string");
+}
 
 const fieldClass =
   "h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/20 aria-[invalid=true]:border-destructive";
 
-export function DonationRequestForm({ requestId }) {
+export function DonationRequestForm({ requestId }: { requestId?: string }) {
   const router = useRouter();
   const [serverError, setServerError] = useState("");
   const {
@@ -30,7 +56,7 @@ export function DonationRequestForm({ requestId }) {
     setError,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm({
+  } = useForm<RequestFormValues>({
     defaultValues: {
       recipientName: "",
       bloodGroup: "",
@@ -46,17 +72,23 @@ export function DonationRequestForm({ requestId }) {
     if (!requestId) return;
     const controller = new AbortController();
     api
-      .get(`/donation-requests/${encodeURIComponent(requestId)}`, { signal: controller.signal })
+      .get<unknown>(`/donation-requests/${encodeURIComponent(requestId)}`, { signal: controller.signal })
       .then(({ data }) => {
-        const request = data?.request || data?.data || data;
+        const payload = isRecord(data) ? data : undefined;
+        const candidate = payload?.request || payload?.data || data;
+        if (!isRecord(candidate)) {
+          throw new Error("The API returned an unexpected donation-request format.");
+        }
         reset({
-          recipientName: request.recipientName || "",
-          bloodGroup: request.bloodGroup || "",
-          hospital: request.hospital || "",
-          district: request.district || "",
-          upazila: request.upazila || "",
-          donationDate: request.donationDate || "",
-          details: request.details || request.description || "",
+          recipientName: getString(candidate, "recipientName"),
+          bloodGroup: getString(candidate, "bloodGroup"),
+          hospital: getString(candidate, "hospital"),
+          district: getString(candidate, "district"),
+          upazila: getString(candidate, "upazila"),
+          donationDate: getString(candidate, "donationDate"),
+          details:
+            getString(candidate, "details") ||
+            getString(candidate, "description"),
         });
       })
       .catch((error) => {
@@ -65,14 +97,24 @@ export function DonationRequestForm({ requestId }) {
     return () => controller.abort();
   }, [requestId, reset]);
 
-  async function onSubmit(values) {
+  async function onSubmit(values: RequestFormValues) {
     setServerError("");
     const validation = requestSchema.safeParse(values);
     if (!validation.success) {
       validation.error.issues.forEach((issue) => {
         const field = issue.path[0];
         if (typeof field === "string") {
-          setError(field, { type: "manual", message: issue.message });
+          if (
+            field === "recipientName" ||
+            field === "bloodGroup" ||
+            field === "hospital" ||
+            field === "district" ||
+            field === "upazila" ||
+            field === "donationDate" ||
+            field === "details"
+          ) {
+            setError(field, { type: "manual", message: issue.message });
+          }
         }
       });
       return;
@@ -82,7 +124,7 @@ export function DonationRequestForm({ requestId }) {
       const { data } = requestId
         ? await api.patch(`/donation-requests/${encodeURIComponent(requestId)}`, validation.data)
         : await api.post("/donation-requests", validation.data);
-      const savedId = data?.request?.id || data?.request?._id || data?.id || data?._id || requestId;
+      const savedId = getSavedRequestId(data) || requestId;
       if (!savedId) {
         setServerError("The service response did not include a request ID.");
         return;
@@ -93,7 +135,7 @@ export function DonationRequestForm({ requestId }) {
     }
   }
 
-  function fieldError(name) {
+  function fieldError(name: RequestField) {
     return errors[name]?.message ? (
       <p className="mt-1 text-xs text-destructive">{errors[name].message}</p>
     ) : null;

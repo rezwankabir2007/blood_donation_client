@@ -1,5 +1,6 @@
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
-import { cva } from "class-variance-authority";
+import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn"
 
 const buttonVariants = cva(
@@ -39,25 +40,52 @@ const buttonVariants = cva(
   }
 )
 
-function Button({
-  className,
-  variant = "default",
-  size = "default",
-  asChild = false,
-  children,
-  ...props
-}) {
+type ButtonBaseProps = Omit<
+  ComponentProps<typeof ButtonPrimitive>,
+  "children" | "className" | "nativeButton" | "render"
+> &
+  VariantProps<typeof buttonVariants> & {
+    className?: string;
+  };
+
+type ButtonProps = ButtonBaseProps &
+  (
+    | { asChild: true; children: ReactElement }
+    | { asChild?: false; children?: ReactNode }
+  );
+
+function Button(props: ButtonProps) {
+  const {
+    className,
+    variant = "default",
+    size = "default",
+    asChild,
+    children,
+    ...buttonProps
+  } = props;
+
+  if (asChild) {
+    return (
+      <ButtonPrimitive
+        nativeButton={false}
+        render={children}
+        data-slot="button"
+        className={cn(buttonVariants({ variant, size, className }))}
+        {...buttonProps}
+      />
+    );
+  }
+
   return (
     <ButtonPrimitive
-      nativeButton={!asChild}
-      render={asChild ? children : undefined}
+      nativeButton
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
-      {...props}
+      {...buttonProps}
     >
-      {asChild ? undefined : children}
+      {children}
     </ButtonPrimitive>
   )
 }
 
-export { Button, buttonVariants }
+export { Button, buttonVariants };

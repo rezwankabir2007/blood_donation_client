@@ -6,28 +6,65 @@ import { ArrowLeft, CalendarDays, Droplet, MapPin, ShieldCheck } from "lucide-re
 import { Button } from "@/components/ui/button";
 import { ErrorState, LoadingState } from "@/components/feature-state";
 import { api, getApiErrorMessage } from "@/lib/api";
+import { isDonationStatus, type DonationRequest } from "@/lib/types";
 
-export function DonationRequestDetail({ requestId }) {
-  const [result, setResult] = useState({ status: "loading" });
+type DetailState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "success"; request: DonationRequest };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+export function DonationRequestDetail({ requestId }: { requestId: string }) {
+  const [result, setResult] = useState<DetailState>({ status: "loading" });
 
   useEffect(() => {
     const controller = new AbortController();
     api
-      .get(`/donation-requests/${encodeURIComponent(requestId)}`, {
+      .get<unknown>(`/donation-requests/${encodeURIComponent(requestId)}`, {
         signal: controller.signal,
       })
       .then(({ data }) => {
-        const request = data?.request || data?.data || data;
-        if (!request || typeof request !== "object" || Array.isArray(request)) {
+        const payload = isRecord(data) ? data : undefined;
+        const request = payload?.request || payload?.data || data;
+        if (!isRecord(request)) {
           throw new Error("The API returned an unexpected request format.");
         }
-        setResult({ status: "success", request });
+        setResult({
+          status: "success",
+          request: {
+            recipientName:
+              typeof request.recipientName === "string" ? request.recipientName : undefined,
+            bloodGroup:
+              typeof request.bloodGroup === "string" ? request.bloodGroup : undefined,
+            hospital:
+              typeof request.hospital === "string" ? request.hospital : undefined,
+            district:
+              typeof request.district === "string" ? request.district : undefined,
+            upazila:
+              typeof request.upazila === "string" ? request.upazila : undefined,
+            donationDate:
+              typeof request.donationDate === "string"
+                ? request.donationDate
+                : undefined,
+            description:
+              typeof request.description === "string"
+                ? request.description
+                : undefined,
+            status:
+              isDonationStatus(request.status)
+                ? request.status
+                : undefined,
+          },
+        });
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
         setResult({
           status: "error",
-          message: error.message?.includes("unexpected")
+          message: error instanceof Error && error.message.includes("unexpected")
             ? error.message
             : getApiErrorMessage(error, "This donation request"),
         });

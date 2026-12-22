@@ -7,6 +7,7 @@ local or mock data store.
 ## Stack
 
 - Next.js App Router, React, Tailwind CSS
+- TypeScript with strict type checking for application source
 - Better Auth client for account sessions
 - Axios for API requests
 - React Hook Form and Zod for form validation
@@ -70,6 +71,7 @@ volunteer assignment are not currently supplied as managed datasets/workflows.
 ## Quality checks
 
 ```powershell
+npm run typecheck
 npm test
 npm run lint
 npm run build

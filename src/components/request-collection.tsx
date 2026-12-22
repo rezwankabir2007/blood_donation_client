@@ -6,19 +6,87 @@ import { ArrowRight, CalendarDays, MapPin, Droplet, Search } from "lucide-react"
 import { Button } from "@/components/ui/button";
 import { api, getApiErrorMessage } from "@/lib/api";
 import {
+  isDonationStatus,
+  type DonationRequest,
+  type Pagination,
+} from "@/lib/types";
+import {
   ErrorState,
   FeatureUnavailable,
   LoadingState,
 } from "@/components/feature-state";
 
-function extractRequests(payload) {
-  if (Array.isArray(payload)) return payload;
-  if (Array.isArray(payload?.requests)) return payload.requests;
-  if (Array.isArray(payload?.data)) return payload.data;
+type RequestState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | {
+      status: "success";
+      requests: DonationRequest[];
+      pagination?: Pagination;
+    };
+
+interface RequestCollectionProps {
+  endpoint?: string;
+  compact?: boolean;
+  manageable?: boolean;
+  ownerActions?: boolean;
+}
+
+interface RequestCardProps {
+  request: DonationRequest;
+  manageable: boolean;
+  ownerActions: boolean;
+  onStatusChange: (id: string, status: string) => void;
+  onDelete: (id: string) => void;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isDonationRequest(value: unknown): value is DonationRequest {
+  return (
+    isRecord(value) &&
+    [
+      "id",
+      "_id",
+      "recipientName",
+      "bloodGroup",
+      "hospital",
+      "district",
+      "upazila",
+      "donationDate",
+      "details",
+      "description",
+    ].every((key) => value[key] === undefined || typeof value[key] === "string") &&
+    (value.status === undefined || isDonationStatus(value.status))
+  );
+}
+
+function isPagination(value: unknown): value is Pagination {
+  return (
+    isRecord(value) &&
+    ["page", "limit", "total", "totalPages"].every(
+      (key) => typeof value[key] === "number",
+    )
+  );
+}
+
+function extractRequests(payload: unknown): DonationRequest[] {
+  if (Array.isArray(payload) && payload.every(isDonationRequest)) return payload;
+  if (!isRecord(payload)) {
+    throw new Error("The API returned an unexpected donation-request format.");
+  }
+  if (Array.isArray(payload.requests) && payload.requests.every(isDonationRequest)) {
+    return payload.requests;
+  }
+  if (Array.isArray(payload.data) && payload.data.every(isDonationRequest)) {
+    return payload.data;
+  }
   throw new Error("The API returned an unexpected donation-request format.");
 }
 
-function displayDate(value) {
+function displayDate(value: string | Date | undefined): string {
   if (!value) return "Date not provided";
   const date = new Date(value);
   return Number.isNaN(date.valueOf())
@@ -26,7 +94,13 @@ function displayDate(value) {
     : new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(date);
 }
 
-function RequestCard({ request, manageable, ownerActions, onStatusChange, onDelete }) {
+function RequestCard({
+  request,
+  manageable,
+  ownerActions,
+  onStatusChange,
+  onDelete,
+}: RequestCardProps) {
   const id = request.id || request._id;
   const location = [request.upazila, request.district].filter(Boolean).join(", ");
 
@@ -113,50 +187,66 @@ export function RequestCollection({
   compact = false,
   manageable = false,
   ownerActions = false,
-}) {
-  const [result, setResult] = useState({ status: "loading" });
+}: RequestCollectionProps) {
+  const [result, setResult] = useState<RequestState>({ status: "loading" });
   const [page, setPage] = useState(1);
   const [searchDraft, setSearchDraft] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const pageSize = compact ? 3 : 12;
 
-  async function handleStatusChange(id, status) {
+  async function handleStatusChange(id: string, status: string) {
+    if (!isDonationStatus(status)) return;
     try {
-      const { data } = await api.patch(`/donation-requests/${encodeURIComponent(id)}`, { status });
-      const updated = data?.request;
-      if (updated) {
-        setResult((current) => ({
-          ...current,
-          requests: current.requests.map((request) =>
-            (request.id || request._id) === id ? updated : request,
-          ),
-        }));
+      const { data } = await api.patch<unknown>(
+        `/donation-requests/${encodeURIComponent(id)}`,
+        { status },
+      );
+      const payload = isRecord(data) ? data : undefined;
+      if (!isDonationRequest(payload?.request)) {
+        setResult({
+          status: "error",
+          message: "The service did not return the updated donation request.",
+        });
+        return;
       }
+      const updatedRequest = payload.request;
+      setResult((current) =>
+        current.status === "success"
+          ? {
+              ...current,
+              requests: current.requests.map((request) =>
+                (request.id || request._id) === id ? updatedRequest : request,
+              ),
+            }
+          : current,
+      );
     } catch (error) {
-      setResult((current) => ({
-        ...current,
+      setResult({
         status: "error",
         message: getApiErrorMessage(error, "Request status update"),
-      }));
+      });
     }
   }
 
-  async function handleDelete(id) {
+  async function handleDelete(id: string) {
     if (!window.confirm("Delete this donation request?")) return;
     try {
       await api.delete(`/donation-requests/${encodeURIComponent(id)}`);
-      setResult((current) => ({
-        ...current,
-        requests: current.requests.filter(
-          (request) => (request.id || request._id) !== id,
-        ),
-      }));
+      setResult((current) =>
+        current.status === "success"
+          ? {
+              ...current,
+              requests: current.requests.filter(
+                (request) => (request.id || request._id) !== id,
+              ),
+            }
+          : current,
+      );
     } catch (error) {
-      setResult((current) => ({
-        ...current,
+      setResult({
         status: "error",
         message: getApiErrorMessage(error, "Request deletion"),
-      }));
+      });
     }
   }
 
@@ -172,17 +262,20 @@ export function RequestCollection({
     }
 
     api
-      .get(`${url.pathname}${url.search}`, { signal: controller.signal })
+      .get<unknown>(`${url.pathname}${url.search}`, { signal: controller.signal })
       .then(({ data }) => {
+        const payload = isRecord(data) ? data : undefined;
         setResult({
           status: "success",
           requests: extractRequests(data),
-          pagination: data?.pagination,
+          pagination: isPagination(payload?.pagination)
+            ? payload.pagination
+            : undefined,
         });
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
-        const message = error.message?.includes("unexpected")
+        const message = error instanceof Error && error.message.includes("unexpected")
           ? error.message
           : getApiErrorMessage(error, "Donation requests");
         setResult({ status: "error", message });
@@ -192,13 +285,17 @@ export function RequestCollection({
   }, [compact, endpoint, page, pageSize, searchTerm]);
 
   const requests =
-    result.status === "success" && compact
-      ? result.requests.slice(0, 3)
-      : result.status === "success"
-        ? result.requests
-        : [];
-  const currentPage = result.pagination?.page || page;
-  const totalPages = Math.max(result.pagination?.totalPages || 1, 1);
+    result.status === "success"
+      ? compact
+        ? result.requests.slice(0, 3)
+        : result.requests
+      : [];
+  const currentPage =
+    result.status === "success" ? result.pagination?.page || page : page;
+  const totalPages =
+    result.status === "success"
+      ? Math.max(result.pagination?.totalPages || 1, 1)
+      : 1;
 
   return (
     <div className="space-y-5">

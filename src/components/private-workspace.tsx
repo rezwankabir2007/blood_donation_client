@@ -1,8 +1,9 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowUpRight,
   ClipboardList,
@@ -11,6 +12,7 @@ import {
   Shield,
   UsersRound,
   WalletCards,
+  type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,8 +22,16 @@ import {
   PageIntro,
 } from "@/components/feature-state";
 import { authClient } from "@/lib/auth-client";
+import { parseUserRole, type UserRole } from "@/lib/types";
 
-const navigation = {
+type WorkspaceNavigationRole = UserRole | "guest";
+interface NavigationLink {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+}
+
+const navigation: Record<WorkspaceNavigationRole, NavigationLink[]> = {
   donor: [
     { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
     { href: "/dashboard/donor", label: "Donor dashboard", icon: Heart },
@@ -49,9 +59,13 @@ const navigation = {
   ],
 };
 
-function WorkspaceNavigation({ role }) {
+function WorkspaceNavigation({
+  role,
+}: {
+  role: WorkspaceNavigationRole;
+}) {
   const pathname = usePathname();
-  const links = navigation[role] || navigation.guest;
+  const links = navigation[role];
 
   return (
     <nav aria-label="Workspace navigation" className="flex gap-1 overflow-x-auto lg:flex-col">
@@ -83,6 +97,12 @@ export function ProtectedWorkspace({
   description,
   requiredRoles,
   children,
+}: {
+  title: string;
+  eyebrow?: string;
+  description?: string;
+  requiredRoles?: UserRole[];
+  children: ReactNode;
 }) {
   const { data: session, isPending, error } = authClient.useSession();
   const router = useRouter();
@@ -133,9 +153,9 @@ export function ProtectedWorkspace({
     );
   }
 
-  const role = typeof user.role === "string" ? user.role : undefined;
+  const role = parseUserRole(user.role);
   const hasRequiredRole =
-    !requiredRoles || (role && requiredRoles.includes(role));
+    !requiredRoles || (role !== undefined && requiredRoles.includes(role));
 
   return (
     <main id="main-content" className="mx-auto min-h-[68vh] w-full max-w-7xl px-5 py-9 sm:px-8 sm:py-12">
@@ -151,7 +171,7 @@ export function ProtectedWorkspace({
           </div>
           <div className="lg:pt-3">
             <Suspense fallback={<div className="h-10 rounded-lg bg-muted" />}>
-              <WorkspaceNavigation role={role} />
+              <WorkspaceNavigation role={role || "guest"} />
             </Suspense>
           </div>
         </aside>

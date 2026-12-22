@@ -1,22 +1,28 @@
 "use client";
 
+import type { FormEvent } from "react";
 import { useState } from "react";
 import { MessageCircle, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { api } from "@/lib/api";
+import { api, getApiErrorMessage } from "@/lib/api";
+
+interface ChatMessage {
+  role: "assistant" | "user";
+  text: string;
+}
 
 export function ChatbotWidget() {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
-  const [messages, setMessages] = useState([
+  const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
       text: "I can explain donation eligibility, preparation, the process, and aftercare. This is general information, not a substitute for professional medical advice.",
     },
   ]);
 
-  async function sendMessage(event) {
+  async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = message.trim();
     if (!text || loading) return;
@@ -24,15 +30,22 @@ export function ChatbotWidget() {
     setMessages((current) => [...current, { role: "user", text }]);
     setLoading(true);
     try {
-      const { data } = await api.post("/chatbot", { message: text });
-      setMessages((current) => [...current, { role: "assistant", text: data.reply }]);
+      const { data } = await api.post<{ reply?: unknown }>("/chatbot", { message: text });
+      const reply = data.reply;
+      if (typeof reply !== "string") {
+        throw new Error("The chatbot service returned an unexpected response.");
+      }
+      setMessages((current) => [...current, { role: "assistant", text: reply }]);
     } catch (error) {
-      const responseMessage = error?.response?.data?.message;
+      const responseMessage =
+        error instanceof Error && error.message.includes("unexpected")
+          ? error.message
+          : getApiErrorMessage(error, "Chatbot");
       setMessages((current) => [
         ...current,
         {
           role: "assistant",
-          text: responseMessage || "The chatbot service is unavailable. Please try again later.",
+          text: responseMessage,
         },
       ]);
     } finally {

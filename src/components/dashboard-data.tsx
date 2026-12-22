@@ -10,32 +10,52 @@ import {
 } from "@/components/feature-state";
 import { RequestCollection } from "@/components/request-collection";
 import { api, getApiErrorMessage } from "@/lib/api";
+import type { DashboardStats } from "@/lib/types";
 
 const metricDefinitions = [
   { key: "totalUsers", label: "Community members", icon: UsersRound },
   { key: "totalDonationRequests", label: "Donation requests", icon: Droplet },
   { key: "totalFunding", label: "Funding received", icon: CircleDollarSign },
-];
+] satisfies {
+  key: keyof DashboardStats;
+  label: string;
+  icon: typeof UsersRound;
+}[];
+
+type DashboardResult =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | {
+      status: "success";
+      stats: Partial<Record<keyof DashboardStats, unknown>>;
+    };
 
 export function DashboardOverview() {
-  const [result, setResult] = useState({ status: "loading" });
+  const [result, setResult] = useState<DashboardResult>({ status: "loading" });
 
   useEffect(() => {
     const controller = new AbortController();
     api
-      .get("/dashboard/stats", { signal: controller.signal })
+      .get<unknown>("/dashboard/stats", { signal: controller.signal })
       .then(({ data }) => {
-        const stats = data?.stats || data?.data || data;
+        const payload =
+          data && typeof data === "object" && !Array.isArray(data)
+            ? (data as Record<string, unknown>)
+            : undefined;
+        const stats = payload?.stats || payload?.data || data;
         if (!stats || typeof stats !== "object" || Array.isArray(stats)) {
           throw new Error("The API returned an unexpected dashboard format.");
         }
-        setResult({ status: "success", stats });
+        setResult({
+          status: "success",
+          stats: stats as Partial<Record<keyof DashboardStats, unknown>>,
+        });
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
         setResult({
           status: "error",
-          message: error.message?.includes("unexpected")
+          message: error instanceof Error && error.message.includes("unexpected")
             ? error.message
             : getApiErrorMessage(error, "Dashboard statistics"),
         });

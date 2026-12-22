@@ -1,21 +1,67 @@
 "use client";
 
+import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
 import { CircleDollarSign, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorState, LoadingState } from "@/components/feature-state";
 import { api, getApiErrorMessage } from "@/lib/api";
 
+interface FundingRecord {
+  id: string;
+  status?: string;
+}
+
+type FundingState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | {
+      status: "success";
+      paymentReady: boolean;
+      records: FundingRecord[];
+    };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function parseFundingRecords(value: unknown): FundingRecord[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((record, index) => {
+    if (!isRecord(record)) return [];
+    const id =
+      typeof record.id === "string"
+        ? record.id
+        : typeof record._id === "string"
+          ? record._id
+          : `funding-${index}`;
+    return [
+      {
+        id,
+        status: typeof record.status === "string" ? record.status : undefined,
+      },
+    ];
+  });
+}
+
 export function FundingWorkspace() {
-  const [result, setResult] = useState({ status: "loading" });
+  const [result, setResult] = useState<FundingState>({ status: "loading" });
   const [amount, setAmount] = useState("");
   const [message, setMessage] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
     api
-      .get("/funding", { signal: controller.signal })
-      .then(({ data }) => setResult({ status: "success", ...data }))
+      .get<unknown>("/funding", { signal: controller.signal })
+      .then(({ data }) => {
+        const payload = isRecord(data) ? data : {};
+        const funding = isRecord(payload.data) ? payload.data : payload;
+        setResult({
+          status: "success",
+          paymentReady: funding.paymentReady === true,
+          records: parseFundingRecords(funding.records),
+        });
+      })
       .catch((error) => {
         if (!controller.signal.aborted) {
           setResult({
@@ -27,7 +73,7 @@ export function FundingWorkspace() {
     return () => controller.abort();
   }, []);
 
-  async function initiatePayment(event) {
+  async function initiatePayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage("");
     const value = Number(amount);

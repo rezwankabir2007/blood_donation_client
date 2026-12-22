@@ -1,6 +1,25 @@
+import type { ReactNode } from "react";
 import { AlertCircle, HeartHandshake, LoaderCircle } from "lucide-react";
 
-export function PageIntro({ eyebrow, title, description, children }) {
+interface PageIntroProps {
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  children?: ReactNode;
+}
+
+interface FeatureNoticeProps {
+  title: string;
+  children: ReactNode;
+  className?: string;
+}
+
+interface ErrorStateProps {
+  title: string;
+  message: string;
+}
+
+export function PageIntro({ eyebrow, title, description, children }: PageIntroProps) {
   return (
     <div className="mb-9 flex flex-col gap-5 border-b border-border pb-7 sm:flex-row sm:items-end sm:justify-between">
       <div className="max-w-3xl">
@@ -23,7 +42,7 @@ export function PageIntro({ eyebrow, title, description, children }) {
   );
 }
 
-export function FeatureNotice({ title, children, className = "" }) {
+export function FeatureNotice({ title, children, className = "" }: FeatureNoticeProps) {
   return (
     <div
       role="status"
@@ -41,7 +60,13 @@ export function FeatureNotice({ title, children, className = "" }) {
   );
 }
 
-export function FeatureUnavailable({ name, detail }) {
+export function FeatureUnavailable({
+  name,
+  detail,
+}: {
+  name: string;
+  detail: string;
+}) {
   return (
     <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-12 text-center sm:px-10">
       <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-secondary text-primary">
@@ -55,7 +80,7 @@ export function FeatureUnavailable({ name, detail }) {
   );
 }
 
-export function LoadingState({ label = "Loading..." }) {
+export function LoadingState({ label = "Loading..." }: { label?: string }) {
   return (
     <div
       role="status"
@@ -67,7 +92,7 @@ export function LoadingState({ label = "Loading..." }) {
   );
 }
 
-export function ErrorState({ title, message }) {
+export function ErrorState({ title, message }: ErrorStateProps) {
   return (
     <div
       role="alert"
