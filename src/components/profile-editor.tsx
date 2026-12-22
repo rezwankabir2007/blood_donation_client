@@ -9,6 +9,10 @@ import { Button } from "@/components/ui/button";
 import { FeatureNotice } from "@/components/feature-state";
 import { api, getApiErrorMessage } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
+import {
+  isValidBangladeshPhone,
+  normalizeBangladeshPhone,
+} from "@/lib/bangladesh-phone";
 
 const bloodGroups = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
 const bloodGroupSet: ReadonlySet<string> = new Set(bloodGroups);
@@ -19,9 +23,12 @@ const profileSchema = z.object({
   name: z.string().trim().min(2, "Your name must be at least 2 characters."),
   phone: z
     .string()
-    .trim()
-    .max(30, "Phone number must be 30 characters or less.")
-    .regex(/^[+0-9()\-\s]*$/, "Enter a valid phone number."),
+    .max(64, "Phone number is too long.")
+    .transform(normalizeBangladeshPhone)
+    .refine(
+      (value) => value === "" || isValidBangladeshPhone(value),
+      "Enter a valid Bangladesh mobile number.",
+    ),
   bloodGroup: z.union([z.enum(bloodGroups), z.literal("")]),
   district: z.string().trim().max(100, "District must be 100 characters or less."),
   upazila: z.string().trim().max(100, "Upazila must be 100 characters or less."),

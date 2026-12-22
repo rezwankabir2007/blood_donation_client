@@ -12,6 +12,8 @@
   },
   "include": [
     "src/lib/auth-redirect.ts",
-    "src/lib/auth-redirect.test.ts"
+    "src/lib/auth-redirect.test.ts",
+    "src/lib/bangladesh-phone.ts",
+    "src/lib/bangladesh-phone.test.ts"
   ]
 }

@@ -70,9 +70,11 @@ Server-side authorization remains authoritative; client role checks are only
 for presentation. Provider availability and live database mutations must be
 verified against the deployment's own services.
 
-Payment initiation is intentionally disabled until an SSLCommerz Sandbox
-flow is implemented and verified. Bangladesh district/upazila choices are
-still free-text fields; a verified managed reference dataset is not included.
+Payment initiation uses SSLCommerz Sandbox only. It remains disabled until the
+backend has Sandbox credentials and a publicly reachable HTTPS callback origin.
+Payment status is recorded only after server-side provider validation.
+Bangladesh district/upazila choices are still free-text fields; a verified
+managed reference dataset is not included.
 
 ## Quality checks
 
