@@ -334,6 +334,7 @@ export function RequestCollection({
       {result.status === "success" && requests.length === 0 && (
         <FeatureUnavailable
           name="Donation requests"
+          title="No donation requests found"
           detail={
             searchTerm
               ? "No requests matched those search terms."

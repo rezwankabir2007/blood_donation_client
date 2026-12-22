@@ -63,16 +63,20 @@ export function FeatureNotice({ title, children, className = "" }: FeatureNotice
 export function FeatureUnavailable({
   name,
   detail,
+  title,
 }: {
   name: string;
   detail: string;
+  title?: string;
 }) {
   return (
     <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-12 text-center sm:px-10">
       <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-secondary text-primary">
         <HeartHandshake className="size-6" aria-hidden="true" />
       </span>
-      <h2 className="mt-4 text-lg font-semibold">{name} is not connected yet</h2>
+      <h2 className="mt-4 text-lg font-semibold">
+        {title ?? `${name} is not connected yet`}
+      </h2>
       <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-muted-foreground">
         {detail}
       </p>

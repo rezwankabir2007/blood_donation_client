@@ -222,6 +222,7 @@ export function DonorSearch() {
         {searchState.status === "success" && searchState.donors.length === 0 && (
           <FeatureUnavailable
             name="Matching donors"
+            title="No matching donors found"
             detail="No registered donors matched those filters."
           />
         )}

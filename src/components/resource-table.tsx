@@ -94,6 +94,7 @@ export function UserTable() {
     return (
       <FeatureUnavailable
         name="User directory"
+        title="No user records found"
         detail="No user records were returned by the service."
       />
     );
@@ -138,6 +139,7 @@ export function UserTable() {
         {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
         <FeatureUnavailable
           name="No matching users"
+          title="No matching users"
           detail="Try another name, email address, role, or status."
         />
       </div>
