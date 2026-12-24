@@ -68,7 +68,8 @@ export function DashboardOverview() {
     <div className="space-y-7">
       <FeatureNotice title="Current platform summary">
         Counts reflect records currently stored in the application. Funding
-        totals remain unavailable while payment processing is disabled.
+        totals sum the verified paid transactions recorded by the payment
+        provider.
       </FeatureNotice>
       {result.status === "loading" && (
         <LoadingState label="Loading your dashboard..." />
