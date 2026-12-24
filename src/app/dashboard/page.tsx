@@ -1,4 +1,4 @@
-import { DashboardOverview } from "@/components/dashboard-data";
+import { DashboardHome } from "@/components/dashboard-home";
 import { ProtectedWorkspace } from "@/components/private-workspace";
 
 export const metadata = {
@@ -11,7 +11,7 @@ export default function DashboardPage() {
       title="Your dashboard"
       description="A clear view of your Lifeline account and community activity."
     >
-      <DashboardOverview />
+      <DashboardHome />
     </ProtectedWorkspace>
   );
 }
