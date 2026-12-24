@@ -61,8 +61,10 @@ No production domain is assumed here. Never put backend secrets in
   controls backed by the API. Volunteers see only requests assigned to them;
   admins can assign active requests to unblocked volunteer accounts.
 - Donor search, admin user management, dashboard data, and server-routed
-  Lifeline Guide requests. The guide returns a source-linked curated FAQ; it
-  is not live AI and never sends chat text to an AI provider. Do not enter
+  Lifeline Guide requests. The guide answers from a source-linked curated
+  FAQ, or with live AI (OpenAI primary, Gemini fallback) after the 18+ age
+  check and explicit consent; the widget labels which mode answered. Chat
+  text goes to the configured AI provider only in live mode. Do not enter
   personal or medical details; the guide cannot assess individual eligibility
   or replace qualified medical advice.
 
@@ -70,11 +72,12 @@ Server-side authorization remains authoritative; client role checks are only
 for presentation. Provider availability and live database mutations must be
 verified against the deployment's own services.
 
+Bangladesh district/upazila fields stay free text but offer suggestions from
+the API's verified reference dataset (`GET /api/locations`, 64 districts and
+497 upazilas); city areas that are not upazilas can still be typed manually.
 Payment initiation uses SSLCommerz Sandbox only. It remains disabled until the
 backend has Sandbox credentials and a publicly reachable HTTPS callback origin.
 Payment status is recorded only after server-side provider validation.
-Bangladesh district/upazila choices are still free-text fields; a verified
-managed reference dataset is not included.
 
 ## Quality checks
 
