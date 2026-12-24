@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsc --project tsconfig.test.json && node --test .test-build/auth-redirect.test.js .test-build/bangladesh-phone.test.js",
+    "test": "tsc --project tsconfig.test.json && node --test .test-build/auth-redirect.test.js .test-build/bangladesh-phone.test.js .test-build/password-validation.test.js",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
