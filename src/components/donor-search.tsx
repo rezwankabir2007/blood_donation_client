@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Search, MapPin, Droplet, UserRound, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LocationDatalists } from "@/components/location-datalists";
 import {
   ErrorState,
   FeatureUnavailable,
@@ -83,6 +84,7 @@ export function DonorSearch() {
     register,
     handleSubmit,
     setError,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<SearchFormValues>({
     defaultValues: { bloodGroup: "", district: "", upazila: "" },
@@ -175,6 +177,7 @@ export function DonorSearch() {
               id="district"
               placeholder="Enter district"
               className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
+              list="lifeline-districts"
               {...register("district")}
             />
           </div>
@@ -186,9 +189,11 @@ export function DonorSearch() {
               id="upazila"
               placeholder="Enter upazila"
               className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
+              list="lifeline-upazilas"
               {...register("upazila")}
             />
           </div>
+          <LocationDatalists district={watch("district")} />
           {errors.root?.search && (
             <p role="alert" className="text-sm text-destructive">
               {errors.root.search.message}

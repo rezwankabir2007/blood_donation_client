@@ -7,6 +7,7 @@ import { z } from "zod";
 import axios from "axios";
 import { Button } from "@/components/ui/button";
 import { FeatureNotice } from "@/components/feature-state";
+import { LocationDatalists } from "@/components/location-datalists";
 import { api, getApiErrorMessage } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import {
@@ -74,6 +75,7 @@ export function ProfileEditor() {
     handleSubmit,
     setError,
     reset,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<ProfileFormValues>({
     defaultValues: {
@@ -317,12 +319,13 @@ export function ProfileEditor() {
             </div>
             <div>
               <label htmlFor="profile-district" className="mb-2 block text-sm font-semibold">District</label>
-              <input id="profile-district" className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm" {...register("district")} />
+              <input id="profile-district" className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm" list="lifeline-districts" {...register("district")} />
             </div>
             <div className="sm:col-span-2">
               <label htmlFor="profile-upazila" className="mb-2 block text-sm font-semibold">Upazila</label>
-              <input id="profile-upazila" className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm" {...register("upazila")} />
+              <input id="profile-upazila" className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm" list="lifeline-upazilas" {...register("upazila")} />
             </div>
+            <LocationDatalists district={watch("district")} />
             <div className="sm:col-span-2">
               <label htmlFor="profile-address" className="mb-2 block text-sm font-semibold">Address</label>
               <textarea

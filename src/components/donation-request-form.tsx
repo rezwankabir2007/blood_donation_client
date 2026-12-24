@@ -6,6 +6,7 @@ import { z } from "zod";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ErrorState, FeatureNotice } from "@/components/feature-state";
+import { LocationDatalists } from "@/components/location-datalists";
 import { api, getApiErrorMessage } from "@/lib/api";
 
 const requestSchema = z.object({
@@ -55,6 +56,7 @@ export function DonationRequestForm({ requestId }: { requestId?: string }) {
     handleSubmit,
     setError,
     reset,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<RequestFormValues>({
     defaultValues: {
@@ -211,6 +213,7 @@ export function DonationRequestForm({ requestId }: { requestId?: string }) {
               id="district"
               aria-invalid={Boolean(errors.district)}
               className={fieldClass}
+              list="lifeline-districts"
               {...register("district")}
             />
             {fieldError("district")}
@@ -223,10 +226,12 @@ export function DonationRequestForm({ requestId }: { requestId?: string }) {
               id="upazila"
               aria-invalid={Boolean(errors.upazila)}
               className={fieldClass}
+              list="lifeline-upazilas"
               {...register("upazila")}
             />
             {fieldError("upazila")}
           </div>
+          <LocationDatalists district={watch("district")} />
           <div className="sm:col-span-2">
             <label htmlFor="details" className="mb-2 block text-sm font-semibold">
               Additional details <span className="font-normal text-muted-foreground">(optional)</span>
