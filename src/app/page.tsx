@@ -11,6 +11,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { HeroCarousel } from "@/components/hero-carousel";
 import { RequestCollection } from "@/components/request-collection";
 
 const steps = [
@@ -89,16 +90,9 @@ export default function Home() {
           <div className="relative order-1 mx-auto w-full max-w-[650px] lg:order-2 lg:ml-auto">
             <div className="absolute -right-7 top-8 h-44 w-44 rounded-full bg-primary/10 blur-3xl" />
             <div className="relative min-h-[360px] overflow-hidden rounded-[1.65rem] bg-[#2a1616] shadow-[0_28px_75px_-38px_rgba(53,17,20,0.56)] sm:min-h-[470px]">
-              <Image
-                src="/images/donor-hero.jpg"
-                alt="A donor giving blood with support from a healthcare professional"
-                fill
-                loading="eager"
-                sizes="(max-width: 639px) calc(100vw - 2.5rem), (max-width: 1023px) calc(100vw - 4rem), (max-width: 1279px) 52vw, 650px"
-                className="object-cover object-center"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#1b1010]/80 via-[#1b1010]/10 to-transparent" />
-              <div className="absolute inset-x-0 bottom-0 flex flex-col gap-5 p-6 text-white sm:flex-row sm:items-end sm:justify-between sm:p-8">
+              <HeroCarousel />
+              <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#1b1010]/80 via-[#1b1010]/10 to-transparent" />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col gap-5 p-6 text-white sm:flex-row sm:items-end sm:justify-between sm:p-8">
                 <div className="max-w-sm">
                   <p className="text-xs font-bold uppercase tracking-[0.18em] text-white/75">
                     A moment of generosity
