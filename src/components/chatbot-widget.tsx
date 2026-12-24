@@ -58,6 +58,20 @@ function parseServerSentEvent(frame: string): ServerSentEvent {
   return { name, data: data.join("\n") };
 }
 
+// crypto.randomUUID needs a secure context; fall back so the widget also
+// works on plain-HTTP non-localhost deployments.
+function createMessageId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+// The server reports which live provider answered: "openai" or "gemini".
+function isLiveProviderMode(mode: unknown): boolean {
+  return mode === "openai" || mode === "gemini";
+}
+
 function toHistory(messages: ChatMessage[]): ChatTurn[] {
   return messages
     .filter((item) => !item.isError && item.text.trim())
@@ -131,18 +145,18 @@ export function ChatbotWidget() {
     appendUserMessage: boolean,
   ) {
     if (!text || requestInFlight.current) return;
-    const activeConversationId = conversationId || crypto.randomUUID();
+    const activeConversationId = conversationId || createMessageId();
     if (!conversationId) setConversationId(activeConversationId);
     requestInFlight.current = true;
     if (appendUserMessage) {
       setMessages((current) => [...current, {
-        id: crypto.randomUUID(),
+        id: createMessageId(),
         role: "user",
         text,
       }]);
     }
     setLoading(true);
-    const assistantId = crypto.randomUUID();
+    const assistantId = createMessageId();
     let streamingMessageAdded = false;
     try {
       const response = await fetch(`${apiBaseURL}/chatbot`, {
@@ -204,7 +218,7 @@ export function ChatbotWidget() {
               payload === null ||
               typeof payload !== "object" ||
               !("mode" in payload) ||
-              payload.mode !== "openai"
+              !isLiveProviderMode(payload.mode)
             ) {
               throw new Error("The chatbot service returned an unexpected completion.");
             }
@@ -330,7 +344,7 @@ export function ChatbotWidget() {
                 onClick={() => {
                   setMessage("");
                   setMessages([initialAssistantMessage]);
-                  setConversationId(crypto.randomUUID());
+                  setConversationId(createMessageId());
                   setLiveAIConnected(false);
                 }}
               >
@@ -368,10 +382,10 @@ export function ChatbotWidget() {
                   onChange={(event) => setProcessingConsent(event.target.checked)}
                   className="mt-0.5 accent-primary"
                 />
-                <span>I agree that my chat messages may be processed by OpenAI to generate responses.</span>
+                <span>I agree that my chat messages may be processed by the configured AI provider to generate responses.</span>
               </label>
               <p id="chatbot-age-disclosure" className="text-[0.68rem] leading-4 text-muted-foreground">
-                This self-declared age check is not identity verification; your birth date is not stored. OpenAI may retain API messages for abuse monitoring for up to 30 days. Don&apos;t share personal or medical details.
+                This self-declared age check is not identity verification; your birth date is not stored. The AI provider may retain API messages for abuse monitoring. Don&apos;t share personal or medical details.
               </p>
               {ageError && <p role="alert" className="text-xs text-destructive">{ageError}</p>}
             </form>
@@ -428,7 +442,7 @@ export function ChatbotWidget() {
             <label htmlFor="chatbot-message" className="sr-only">Message Lifeline Guide</label>
             <p id="chatbot-disclaimer" className="mb-2 text-[0.68rem] leading-4 text-muted-foreground">
               {providerConfigured
-                ? "General information only. Verified live AI messages go to OpenAI, which may retain them for abuse monitoring for up to 30 days. Lifeline doesn't save chats; don't share personal or medical details."
+                ? "General information only. Verified live AI messages go to the configured AI provider, which may retain them for abuse monitoring. Lifeline doesn't save chats; don't share personal or medical details."
                 : "This curated FAQ is served by Lifeline and chats aren't saved. Don't share personal or medical details."}
             </p>
             <div className="flex gap-2">
