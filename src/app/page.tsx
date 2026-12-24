@@ -11,6 +11,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ContactSection } from "@/components/contact-section";
 import { HeroCarousel } from "@/components/hero-carousel";
 import { RequestCollection } from "@/components/request-collection";
 
@@ -388,23 +389,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="border-t border-border bg-secondary/35">
-        <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-5 py-10 sm:px-8 md:flex-row md:items-center md:justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.15em] text-primary">
-              Get in touch
-            </p>
-            <h2 className="mt-2 text-xl font-semibold">Here to help, when you need us.</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Contact channels will be listed here once configured by the project team.
-            </p>
-          </div>
-          <p className="max-w-sm text-xs leading-5 text-muted-foreground">
-            Lifeline is not an emergency service. For urgent medical help, contact
-            your local emergency services or healthcare provider.
-          </p>
-        </div>
-      </section>
+      <ContactSection />
     </main>
   );
 }

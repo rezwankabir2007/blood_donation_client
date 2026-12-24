@@ -9,6 +9,7 @@ import {
   ClipboardList,
   Heart,
   LayoutDashboard,
+  Mail,
   Shield,
   UsersRound,
   WalletCards,
@@ -50,6 +51,7 @@ const navigation: Record<WorkspaceNavigationRole, NavigationLink[]> = {
     { href: "/dashboard/admin", label: "Admin dashboard", icon: Shield },
     { href: "/dashboard/requests", label: "All requests", icon: ClipboardList },
     { href: "/dashboard/users", label: "All users", icon: UsersRound },
+    { href: "/dashboard/contact-messages", label: "Contact messages", icon: Mail },
     { href: "/funding", label: "Funding", icon: WalletCards },
   ],
   guest: [

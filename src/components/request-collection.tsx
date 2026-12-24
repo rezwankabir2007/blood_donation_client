@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import axios from "axios";
 import Link from "next/link";
 import { ArrowRight, CalendarDays, MapPin, Droplet, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api, getApiErrorMessage } from "@/lib/api";
 import {
+  DONATION_STATUSES,
   isDonationStatus,
   type DonationStatus,
   type DonationRequest,
@@ -32,6 +34,7 @@ interface RequestCollectionProps {
   compact?: boolean;
   manageable?: boolean;
   ownerActions?: boolean;
+  statusFilterEnabled?: boolean;
 }
 
 interface RequestCardProps {
@@ -118,6 +121,11 @@ function displayDate(value: string | Date | undefined): string {
   return Number.isNaN(date.valueOf())
     ? String(value)
     : new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(date);
+}
+
+function isAxiosRequestTimeout(error: unknown): boolean {
+  return axios.isAxiosError(error)
+    && ["ECONNABORTED", "ETIMEDOUT"].includes(error.code || "");
 }
 
 function statusOptions(current: DonationStatus): DonationStatus[] {
@@ -274,11 +282,13 @@ export function RequestCollection({
   compact = false,
   manageable = false,
   ownerActions = false,
+  statusFilterEnabled = false,
 }: RequestCollectionProps) {
   const [result, setResult] = useState<RequestState>({ status: "loading" });
   const [page, setPage] = useState(1);
   const [searchDraft, setSearchDraft] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | DonationStatus>("all");
   const [volunteers, setVolunteers] = useState<VolunteerOption[]>([]);
   const [volunteerListLoadedFor, setVolunteerListLoadedFor] = useState("");
   const [assignmentError, setAssignmentError] = useState("");
@@ -424,9 +434,17 @@ export function RequestCollection({
     } else {
       url.searchParams.delete("search");
     }
+    if (statusFilterEnabled && statusFilter !== "all" && !compact) {
+      url.searchParams.set("status", statusFilter);
+    } else {
+      url.searchParams.delete("status");
+    }
 
     api
-      .get<unknown>(`${url.pathname}${url.search}`, { signal: controller.signal })
+      .get<unknown>(`${url.pathname}${url.search}`, {
+        signal: controller.signal,
+        timeout: 15_000,
+      })
       .then(({ data }) => {
         const payload = isRecord(data) ? data : undefined;
         setResult({
@@ -439,14 +457,17 @@ export function RequestCollection({
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
-        const message = error instanceof Error && error.message.includes("unexpected")
-          ? error.message
-          : getApiErrorMessage(error, "Donation requests");
+        const message =
+          isAxiosRequestTimeout(error)
+            ? "Loading donation requests timed out. Check the service and try again."
+            : error instanceof Error && error.message.includes("unexpected")
+              ? error.message
+              : getApiErrorMessage(error, "Donation requests");
         setResult({ status: "error", message });
       });
 
     return () => controller.abort();
-  }, [compact, endpoint, page, pageSize, searchTerm]);
+  }, [compact, endpoint, page, pageSize, searchTerm, statusFilter, statusFilterEnabled]);
 
   const requests =
     result.status === "success"
@@ -464,30 +485,56 @@ export function RequestCollection({
   return (
     <div className="space-y-5">
       {!compact && (
-        <form
-          className="flex max-w-lg gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setPage(1);
-            setSearchTerm(searchDraft.trim());
-          }}
-        >
-          <label htmlFor="request-search" className="sr-only">
-            Search donation requests
-          </label>
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <input
-              id="request-search"
-              type="search"
-              value={searchDraft}
-              onChange={(event) => setSearchDraft(event.target.value)}
-              placeholder="Search recipient, hospital, or location"
-              className="h-10 w-full rounded-lg border border-input bg-card pl-10 pr-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
-            />
-          </div>
-          <Button type="submit" variant="outline">Search</Button>
-        </form>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <form
+            className="flex max-w-lg flex-1 gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setPage(1);
+              setSearchTerm(searchDraft.trim());
+            }}
+          >
+            <label htmlFor="request-search" className="sr-only">
+              Search donation requests
+            </label>
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <input
+                id="request-search"
+                type="search"
+                value={searchDraft}
+                onChange={(event) => setSearchDraft(event.target.value)}
+                placeholder="Search recipient, hospital, or location"
+                className="h-10 w-full rounded-lg border border-input bg-card pl-10 pr-3 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
+              />
+            </div>
+            <Button type="submit" variant="outline">Search</Button>
+          </form>
+          {statusFilterEnabled && (
+            <>
+              <label className="sr-only" htmlFor="request-status-filter">
+                Filter donation requests by status
+              </label>
+              <select
+                id="request-status-filter"
+                value={statusFilter}
+                onChange={(event) => {
+                  const status = event.target.value;
+                  if (status === "all" || isDonationStatus(status)) {
+                    setPage(1);
+                    setStatusFilter(status);
+                  }
+                }}
+                className="h-10 rounded-lg border border-input bg-card px-3 text-sm"
+              >
+                <option value="all">All statuses</option>
+                {DONATION_STATUSES.map((status) => (
+                  <option key={status} value={status}>{statusLabel(status)}</option>
+                ))}
+              </select>
+            </>
+          )}
+        </div>
       )}
       {assignmentError && (
         <p role="alert" className="text-sm text-destructive">
@@ -506,8 +553,10 @@ export function RequestCollection({
           title="No donation requests found"
           detail={
             searchTerm
-              ? "No requests matched those search terms."
-              : "There are no eligible pending requests to show right now."
+              ? `No requests matched those search terms${statusFilterEnabled && statusFilter !== "all" ? ` with status ${statusLabel(statusFilter).toLowerCase()}` : ""}.`
+              : statusFilterEnabled && statusFilter !== "all"
+                ? `There are no ${statusLabel(statusFilter).toLowerCase()} requests right now.`
+                : "There are no donation requests to show right now."
           }
         />
       )}

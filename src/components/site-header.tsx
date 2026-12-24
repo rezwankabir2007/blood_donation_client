@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -23,9 +23,27 @@ const publicLinks = [
   { href: "/#our-values", label: "Our values" },
 ];
 
+function subscribeToHydration() {
+  return () => {};
+}
+
+function getClientHydrationSnapshot() {
+  return true;
+}
+
+function getServerHydrationSnapshot() {
+  return false;
+}
+
 export function SiteHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
+  const isHydrated = useSyncExternalStore(
+    subscribeToHydration,
+    getClientHydrationSnapshot,
+    getServerHydrationSnapshot,
+  );
+  const activePathname = isHydrated ? pathname : null;
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
   const user = session?.user;
@@ -75,8 +93,10 @@ export function SiteHeader() {
         >
           {publicLinks.map(({ href, label }) => {
             const isActive =
-              href === pathname ||
-              (href !== "/" && !href.includes("#") && pathname.startsWith(href));
+              href === activePathname ||
+              (href !== "/" &&
+                !href.includes("#") &&
+                activePathname?.startsWith(href));
 
             return (
               <Link
@@ -156,7 +176,7 @@ export function SiteHeader() {
                 href={href}
                 onClick={closeMenu}
                 className={`rounded-lg px-3 py-3 text-sm font-semibold ${
-                  href === pathname
+                  href === activePathname
                     ? "bg-secondary text-primary"
                     : "text-foreground hover:bg-muted"
                 }`}

@@ -51,6 +51,15 @@ const fieldClass =
 export function DonationRequestForm({ requestId }: { requestId?: string }) {
   const router = useRouter();
   const [serverError, setServerError] = useState("");
+  // One idempotency key per mounted create-form: a retried submit of the
+  // same form replays the saved request instead of creating a duplicate,
+  // while a brand-new form (new mount) sends a fresh key so genuinely
+  // different requests are always allowed.
+  const [clientRequestId] = useState(() =>
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`,
+  );
   const {
     register,
     handleSubmit,
@@ -125,7 +134,10 @@ export function DonationRequestForm({ requestId }: { requestId?: string }) {
     try {
       const { data } = requestId
         ? await api.patch(`/donation-requests/${encodeURIComponent(requestId)}`, validation.data)
-        : await api.post("/donation-requests", validation.data);
+        : await api.post("/donation-requests", {
+            ...validation.data,
+            clientRequestId,
+          });
       const savedId = getSavedRequestId(data) || requestId;
       if (!savedId) {
         setServerError("The service response did not include a request ID.");
