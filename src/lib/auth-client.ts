@@ -5,16 +5,10 @@ import { inferAdditionalFields } from "better-auth/client/plugins";
 import type { BetterAuthOptions } from "better-auth";
 
 const authBaseURL =
-  process.env.NEXT_PUBLIC_BETTER_AUTH_URL ||
-  (process.env.NODE_ENV === "development"
-    ? "http://localhost:5000/api/auth"
-    : undefined);
-
-if (!authBaseURL) {
-  throw new Error(
-    "NEXT_PUBLIC_BETTER_AUTH_URL must be configured outside development.",
-  );
-}
+  typeof window === "undefined"
+    ? process.env.NEXT_PUBLIC_BETTER_AUTH_URL ||
+      "http://localhost:5000/api/auth"
+    : new URL("/api/auth", window.location.origin).toString();
 
 const authFields = {
   user: {

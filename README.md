@@ -93,11 +93,16 @@ npm install
 Create a `.env.local` file in the project root and configure the required environment variables.
 
 ```env
-NEXT_PUBLIC_API_URL=http://localhost:5000/api
+BACKEND_API_URL=http://localhost:5000/api
 NEXT_PUBLIC_BETTER_AUTH_URL=http://localhost:5000/api/auth
 ```
 
-Use the appropriate production URLs when deploying the application. Never expose secret keys in frontend environment variables.
+For production, configure `BACKEND_API_URL` in the frontend Vercel project as
+`https://blood-donation-server-flame.vercel.app/api` and set
+`NEXT_PUBLIC_BETTER_AUTH_URL` to the frontend's `/api/auth` URL. Browser API
+and Better Auth requests use the same-origin `/api` and `/api/auth` paths and
+are proxied to the backend URL. Do not put secrets in frontend environment
+variables.
 
 ### 5. Run the Development Server
 

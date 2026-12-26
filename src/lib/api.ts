@@ -1,14 +1,6 @@
 import axios from "axios";
 
-export const apiBaseURL =
-  process.env.NEXT_PUBLIC_API_URL ||
-  (process.env.NODE_ENV === "development"
-    ? "http://localhost:5000/api"
-    : undefined);
-
-if (!apiBaseURL) {
-  throw new Error("NEXT_PUBLIC_API_URL must be configured outside development.");
-}
+export const apiBaseURL = "/api";
 
 export const api = axios.create({
   baseURL: apiBaseURL,
